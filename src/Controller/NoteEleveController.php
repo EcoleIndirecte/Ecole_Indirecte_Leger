@@ -9,7 +9,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class NoteEleveController extends AbstractController
 {
-    #[Route('/utilisateurs/{id}', name: 'app_utilisateurs_index')]
+    #[Route('/notes/{id}', name: 'app_utilisateurs_index')]
     public function index(string $id, Connection $conn): Response
     {
         $sql = 'SELECT u.nom, u.prenom, n.valeur, n.coefficient FROM utilisateur u, Note n WHERE n.identifiant = u.identifiant AND u.identifiant = :id' ;
