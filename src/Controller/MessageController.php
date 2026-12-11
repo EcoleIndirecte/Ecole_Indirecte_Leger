@@ -8,7 +8,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 final class MessageController extends AbstractController
 {
-    #[Route('/message/{id}', name: 'app_emploie_index')]
+    #[Route('/message/{id}', name: 'app_message_index')]
     public function message(string $id, Connection $conn): Response
     {
         $sql = 'SELECT m.id_message, m.contenu, m.date_envoi
@@ -33,7 +33,7 @@ final class MessageController extends AbstractController
     }
 
 
-    #[Route('/message/ajout/{id}', name: 'app_emploie_index')]
+    #[Route('/message/ajout/{id}', name: 'app_message_add')]
     public function Ajout_message(string $id, Connection $conn): Response
     {
         $sql = 'SELECT m.id_message, m.contenu, m.date_envoi
