@@ -10,23 +10,23 @@ use Doctrine\ORM\Mapping as ORM;
 class Message
 {
     #[ORM\Id]
-    #[ORM\GeneratedValue]
+    #[ORM\GeneratedValue(strategy: 'IDENTITY')]
     #[ORM\Column(name: 'id_message')]
     private ?int $idMessage = null;
 
-    #[ORM\Column(type: 'text')]
+    #[ORM\Column(name: 'contenu', type: 'text')]
     private ?string $contenu = null;
 
-    #[ORM\Column(name: 'date_envoi', length: 30)]
-    private ?string $dateEnvoi = null;
+    #[ORM\Column(name: 'date_envoi', type: 'datetime_immutable')]
+    private ?\DateTimeImmutable $dateEnvoi = null;
 
-    #[ORM\ManyToOne]
-    #[ORM\JoinColumn(name: 'id_classe', referencedColumnName: 'id_classe', nullable: false)]
-    private ?Classe $classe = null;
-
-    #[ORM\ManyToOne]
+    #[ORM\ManyToOne(targetEntity: Utilisateur::class)]
     #[ORM\JoinColumn(name: 'identifiant', referencedColumnName: 'identifiant', nullable: false)]
     private ?Utilisateur $utilisateur = null;
+
+    #[ORM\ManyToOne(targetEntity: Classe::class)]
+    #[ORM\JoinColumn(name: 'id_classe', referencedColumnName: 'id_classe', nullable: false)]
+    private ?Classe $classe = null;
 
     public function getIdMessage(): ?int
     {
@@ -44,25 +44,14 @@ class Message
         return $this;
     }
 
-    public function getDateEnvoi(): ?string
+    public function getDateEnvoi(): ?\DateTimeImmutable
     {
         return $this->dateEnvoi;
     }
 
-    public function setDateEnvoi(string $dateEnvoi): static
+    public function setDateEnvoi(\DateTimeImmutable $dateEnvoi): static
     {
         $this->dateEnvoi = $dateEnvoi;
-        return $this;
-    }
-
-    public function getClasse(): ?Classe
-    {
-        return $this->classe;
-    }
-
-    public function setClasse(?Classe $classe): static
-    {
-        $this->classe = $classe;
         return $this;
     }
 
@@ -71,9 +60,21 @@ class Message
         return $this->utilisateur;
     }
 
-    public function setUtilisateur(?Utilisateur $utilisateur): static
+    public function setUtilisateur(Utilisateur $utilisateur): static
     {
         $this->utilisateur = $utilisateur;
         return $this;
     }
+
+    public function getClasse(): ?Classe
+    {
+        return $this->classe;
+    }
+
+    public function setClasse(Classe $classe): static
+    {
+        $this->classe = $classe;
+        return $this;
+    }
+
 }

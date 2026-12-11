@@ -1,20 +1,16 @@
 <?php
-
 namespace App\Repository;
-
-use App\Entity\EmploieDuTemps;
+use App\Entity\EmploiDuTemps;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
-
-/**
- * @extends ServiceEntityRepository<EmploieDuTemps>
- */
-class EmploieDuTempsRepository extends ServiceEntityRepository
+class EmploiDuTempsRepository extends ServiceEntityRepository
 {
     public function __construct(ManagerRegistry $registry)
     {
-        parent::__construct($registry, EmploieDuTemps::class);
+        parent::__construct($registry, EmploiDuTemps::class);
     }
+}
+
 
 //    /**
 //     * @return EmploieDuTemps[] Returns an array of EmploieDuTemps objects
@@ -40,4 +36,3 @@ class EmploieDuTempsRepository extends ServiceEntityRepository
 //            ->getOneOrNullResult()
 //        ;
 //    }
-}
