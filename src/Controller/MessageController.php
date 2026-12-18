@@ -1,17 +1,19 @@
 <?php
 
 namespace App\Controller;
-use Doctrine\DBAL\Connection;
-use App\Repository\MessageRepository;
-use App\Entity\Utilisateur;
+
 use App\Entity\Message;
+use App\Entity\Utilisateur;
+use App\Repository\MessageRepository;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Request;
 
 final class MessageController extends AbstractController
 {
-    #[Route('/message/{id}', name: 'app_message_index')]
+    #[Route('/message/{id}', name: 'app_message_index', methods: ['GET'])]
     public function message(string $id, MessageRepository $repository): JsonResponse
     {
         $messages = $repository->createQueryBuilder('m')
@@ -26,22 +28,23 @@ final class MessageController extends AbstractController
         return new JsonResponse($messages);
     }
 
-    #[Route('/message/ajout/{id}', name: 'app_message_add')]
+
+    #[Route('/message/ajout/{id}', name: 'app_message_add', methods: ['POST'])]
     public function addMessage(string $id, Request $request, EntityManagerInterface $em): JsonResponse
     {
         $data = $request->toArray();
+
         $utilisateur = $em->getRepository(Utilisateur::class)
             ->findOneBy(['identifiant' => $id]);
-        
+
         if (!$utilisateur) {
             return new JsonResponse(['erreur' => 'Utilisateur introuvable'], 404);
         }
 
-        if (empty($data['contenu'])) 
-        {
+        if (empty($data['contenu'])) {
             return new JsonResponse(['erreur' => 'Message vide'], 400);
         }
-        
+
         $message = new Message();
 
         $message->setContenu($data['contenu']);
@@ -55,6 +58,20 @@ final class MessageController extends AbstractController
         return new JsonResponse(['message' => 'Message ajouté'], 201);
     }
 
+    #[Route('/message/suppression/{id}', name: 'app_message_remove', methods: ['DELETE'])]
+    public function removeMessage(int $id, MessageRepository $repository, EntityManagerInterface $em): JsonResponse
+    {
+        $message = $repository->find($id);
+
+        if (!$message) {
+            return new JsonResponse(['erreur' => 'Message introuvable'], 404);
+        }
+
+        $em->remove($message);
+        $em->flush();
+
+        return new JsonResponse(['message' => 'Message supprimé'], 200);
+    }
 }
 
 // --- SQL caca ---
