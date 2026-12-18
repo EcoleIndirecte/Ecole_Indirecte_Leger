@@ -1,5 +1,15 @@
 <?php
 
+/**
+ * Fichier : MessageController.php
+ * Auteur : ROBBE Maxime
+ * Version : 1.6
+ * Description : Contrôleur des messages de classe (lecture et ajout) protégé
+ *               contre l'IDOR, avec transmission des URLs de navigation et de
+ *               déconnexion vers la vue Twig.
+ * Note de survie : un bouton Profil qui mène à `#`, c'est comme un volant débranché sur circuit.
+ */
+
 namespace App\Controller;
 
 use App\Entity\Message;

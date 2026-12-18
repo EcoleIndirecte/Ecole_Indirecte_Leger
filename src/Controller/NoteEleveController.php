@@ -1,5 +1,13 @@
 <?php
 
+/**
+ * Fichier : NoteEleveController.php
+ * Auteur : ROBBE Maxime
+ * Version : 1.3
+ * Description : Contrôleur des notes de l'élève (/notes/{id}) protégé contre l'IDOR
+ *               par vérification de session et correspondance stricte d'identifiant.
+ */
+
 namespace App\Controller;
 
 use App\Entity\Notes;
