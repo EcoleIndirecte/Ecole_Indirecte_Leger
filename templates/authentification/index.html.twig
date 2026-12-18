@@ -1,0 +1,303 @@
+{#
+  Fichier : templates/authentification/index.html.twig
+  Auteur : ROBBE Maxime
+  Version : 1.7
+  Description : Page de connexion élève alignée sur la charte vert forêt / fond clair
+                de l'application École Indirecte, sans mot de passe prédéfini.
+  Note du dev : zéro mot de passe prérempli, même sous la torture.
+#}
+{% extends 'base.html.twig' %}
+
+{% block title %}Connexion - École Indirecte{% endblock %}
+
+{% block body %}
+<style>
+    .ei-auth-shell {
+        min-height: 100vh;
+        display: grid;
+        grid-template-columns: 240px 1fr;
+        background-color: #f8fafc;
+        color: #0f172a;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .ei-sidebar {
+        background-color: #ffffff;
+        border-right: 1px solid #e2e8f0;
+        padding: 20px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+    }
+
+    .ei-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 4px 6px;
+    }
+
+    .ei-brand-badge {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background-color: #0f5c3a;
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .ei-brand-title {
+        font-size: 15px;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.2;
+    }
+
+    .ei-brand-sub {
+        font-size: 12px;
+        color: #64748b;
+        margin-top: 2px;
+    }
+
+    .ei-nav-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        background-color: #e8f5ee;
+        color: #0f5c3a;
+    }
+
+    .ei-auth-main {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 32px 24px;
+    }
+
+    .ei-auth-card {
+        width: 100%;
+        max-width: 430px;
+        background-color: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 30px;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    .ei-kicker {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #64748b;
+        margin-bottom: 6px;
+    }
+
+    .ei-auth-title {
+        margin: 0 0 22px;
+        font-size: 26px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.02em;
+    }
+
+    .ei-form-group {
+        margin-bottom: 16px;
+    }
+
+    .ei-label {
+        display: block;
+        font-size: 13px;
+        font-weight: 600;
+        color: #1e293b;
+        margin-bottom: 6px;
+    }
+
+    .ei-input {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        font-size: 14px;
+        color: #0f172a;
+        background-color: #ffffff;
+        box-sizing: border-box;
+    }
+
+    .ei-input:focus {
+        outline: none;
+        border-color: #146c43;
+        box-shadow: 0 0 0 3px rgba(20, 108, 67, 0.14);
+    }
+
+    .ei-btn-primary {
+        width: 100%;
+        padding: 11px 16px;
+        border: none;
+        border-radius: 8px;
+        background-color: #146c43;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+    }
+
+    .ei-btn-primary:hover {
+        background-color: #0f5c3a;
+    }
+
+    .ei-alert {
+        padding: 10px 12px;
+        border-radius: 8px;
+        font-size: 13px;
+        margin-bottom: 16px;
+        border: 1px solid transparent;
+    }
+
+    .ei-alert-error {
+        background-color: #fef2f2;
+        color: #991b1b;
+        border-color: #fecaca;
+    }
+
+    .ei-alert-info {
+        background-color: #e8f5ee;
+        color: #0f5c3a;
+        border-color: #bbf7d0;
+    }
+
+    @media (max-width: 768px) {
+        .ei-auth-shell {
+            grid-template-columns: 1fr;
+        }
+        .ei-sidebar {
+            border-right: none;
+            border-bottom: 1px solid #e2e8f0;
+            padding: 14px 18px;
+            gap: 12px;
+        }
+    }
+</style>
+
+<div class="ei-auth-shell">
+    <aside class="ei-sidebar">
+        <div class="ei-brand">
+            <div class="ei-brand-badge">E</div>
+            <div>
+                <div class="ei-brand-title">École Indirecte</div>
+                <div class="ei-brand-sub">Espace élève</div>
+            </div>
+        </div>
+
+        <div class="ei-nav-item">
+            <span>Connexion</span>
+        </div>
+    </aside>
+
+    <main class="ei-auth-main">
+        <div class="ei-auth-card">
+            <div class="ei-kicker">Portail scolaire</div>
+            <h1 class="ei-auth-title">Connexion</h1>
+
+            {% for label, messages in app.flashes %}
+                {% for message in messages %}
+                    <div class="ei-alert ei-alert-info">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endfor %}
+
+            <div id="message-retour-auth" class="ei-alert ei-alert-error" style="{% if not erreur %}display: none;{% endif %}">
+                {{ erreur ?? '' }}
+            </div>
+
+            <form id="form-authentification" method="post" action="{{ path('app_authentification') }}">
+                <div class="ei-form-group">
+                    <label for="identifiant" class="ei-label">Identifiant</label>
+                    <input
+                        type="text"
+                        id="identifiant"
+                        name="identifiant"
+                        class="ei-input"
+                        value="{{ dernier_identifiant }}"
+                        required
+                        autofocus
+                    >
+                </div>
+
+                <div class="ei-form-group" style="margin-bottom: 20px;">
+                    <label for="motDePasse" class="ei-label">Mot de passe</label>
+                    <input
+                        type="password"
+                        id="motDePasse"
+                        name="motDePasse"
+                        class="ei-input"
+                        required
+                        autocomplete="current-password"
+                    >
+                </div>
+
+                <button type="submit" class="ei-btn-primary">
+                    Se connecter
+                </button>
+            </form>
+        </div>
+    </main>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('form-authentification');
+    const retourBox = document.getElementById('message-retour-auth');
+    if (!form || !retourBox) return;
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        retourBox.style.display = 'none';
+        retourBox.textContent = '';
+
+        const params = new URLSearchParams(new FormData(form));
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                },
+                body: params.toString(),
+                credentials: 'same-origin'
+            });
+
+            const contentType = response.headers.get('content-type') || '';
+            if (contentType.includes('application/json')) {
+                const data = await response.json();
+                if (response.ok && data.success && data.redirectUrl) {
+                    window.location.href = data.redirectUrl;
+                    return;
+                }
+                retourBox.textContent = data.error || 'Échec de la connexion.';
+                retourBox.style.display = 'block';
+                return;
+            }
+
+            window.location.reload();
+        } catch (e) {
+            retourBox.textContent = 'Erreur réseau lors de la tentative de connexion.';
+            retourBox.style.display = 'block';
+        }
+    });
+});
+</script>
+{% endblock %}
