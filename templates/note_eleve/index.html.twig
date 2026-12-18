@@ -1,20 +1,84 @@
+{#
+  Fichier : templates/note_eleve/index.html.twig
+  Auteur : ROBBE Maxime
+  Version : 1.1
+  Description : Page des notes de l'élève alignée sur la charte vert forêt / fond clair.
+#}
 {% extends 'base.html.twig' %}
 
-{% block title %}Hello NoteEleveController!{% endblock %}
+{% block title %}Notes - École Indirecte{% endblock %}
 
 {% block body %}
+{% set cible_id = identifiant_session ?? user_id %}
 <style>
-    .example-wrapper { margin: 1em auto; max-width: 800px; width: 95%; font: 18px/1.5 sans-serif; }
-    .example-wrapper code { background: #F5F5F5; padding: 2px 6px; }
+    .ei-shell { min-height: 100vh; display: grid; grid-template-columns: 240px 1fr; background-color: #f8fafc; color: #0f172a; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .ei-sidebar { background-color: #ffffff; border-right: 1px solid #e2e8f0; padding: 20px 14px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }
+    .ei-brand { display: flex; align-items: center; gap: 12px; padding: 4px 6px; margin-bottom: 20px; }
+    .ei-brand-badge { width: 38px; height: 38px; border-radius: 10px; background-color: #0f5c3a; color: #ffffff; font-weight: 700; font-size: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .ei-brand-title { font-size: 15px; font-weight: 700; color: #0f172a; line-height: 1.2; }
+    .ei-brand-sub { font-size: 12px; color: #64748b; margin-top: 2px; }
+    .ei-nav { display: flex; flex-direction: column; gap: 4px; }
+    .ei-nav-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #334155; }
+    .ei-nav-link:hover { background-color: #f1f5f9; color: #0f172a; }
+    .ei-nav-link.is-active { background-color: #e8f5ee; color: #0f5c3a; font-weight: 600; }
+    .ei-logout-link { display: flex; align-items: center; justify-content: center; padding: 9px 12px; border-radius: 8px; border: 1px solid #e2e8f0; background-color: #ffffff; color: #334155; font-size: 13px; font-weight: 600; text-decoration: none; }
+    .ei-main { padding: 32px 36px; max-width: 1120px; width: 100%; box-sizing: border-box; }
+    .ei-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #64748b; margin-bottom: 6px; }
+    .ei-header-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+    .ei-title { margin: 0; font-size: 30px; font-weight: 800; color: #0f172a; letter-spacing: -0.02em; }
+    .ei-pill { background-color: #146c43; color: #ffffff; font-size: 13px; font-weight: 600; padding: 8px 16px; border-radius: 8px; text-decoration: none; }
+    .ei-notes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+    .ei-note-card { background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 18px; }
+    .ei-note-matiere { font-weight: 700; font-size: 15px; color: #0f172a; margin-bottom: 8px; }
+    .ei-note-val { font-size: 22px; font-weight: 800; color: #0f5c3a; margin-bottom: 4px; }
+    .ei-note-coef { font-size: 12px; color: #64748b; }
+    .ei-empty { background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 24px; text-align: center; color: #64748b; }
+    @media (max-width: 768px) { .ei-shell { grid-template-columns: 1fr; } .ei-sidebar { border-right: none; border-bottom: 1px solid #e2e8f0; } .ei-main { padding: 20px; } }
 </style>
 
-<div class="example-wrapper">
-    <h1>Hello {{ controller_name }}! ✅</h1>
+<div class="ei-shell">
+    <aside class="ei-sidebar">
+        <div>
+            <div class="ei-brand">
+                <div class="ei-brand-badge">E</div>
+                <div>
+                    <div class="ei-brand-title">École Indirecte</div>
+                    <div class="ei-brand-sub">Espace élève</div>
+                </div>
+            </div>
 
-    This friendly message is coming from:
-    <ul>
-        <li>Your controller at <code>/var/www/html/AP/Ecole_Indirecte/src/Controller/NoteEleveController.php</code></li>
-        <li>Your template at <code>/var/www/html/AP/Ecole_Indirecte/templates/note_eleve/index.html.twig</code></li>
-    </ul>
+            <nav class="ei-nav" aria-label="Navigation principale">
+                <a href="{{ path('app_accueil') }}" class="ei-nav-link"><span>Accueil</span></a>
+                <a href="{{ path('app_emploie_index', { id: cible_id }) }}" class="ei-nav-link"><span>Emploi du temps</span></a>
+                <a href="{{ path('app_utilisateurs_index', { id: cible_id }) }}" class="ei-nav-link is-active"><span>Notes</span></a>
+                <a href="{{ path('app_affich_message', { id: cible_id }) }}" class="ei-nav-link"><span>Messages</span></a>
+                <a href="{{ path('app_espace_eleve') }}" class="ei-nav-link"><span>Profil</span></a>
+            </nav>
+        </div>
+
+        <a href="{{ path('app_deconnexion') }}" class="ei-logout-link">Se déconnecter</a>
+    </aside>
+
+    <main class="ei-main">
+        <div class="ei-kicker">Résultats scolaires</div>
+        <div class="ei-header-row">
+            <h1 class="ei-title">Mes notes</h1>
+            <a href="{{ path('app_accueil') }}" class="ei-pill">Retour à l'accueil</a>
+        </div>
+
+        {% if notes is empty %}
+            <div class="ei-empty">Aucune note enregistrée pour cet élève.</div>
+        {% else %}
+            <div class="ei-notes-grid">
+                {% for note in notes %}
+                    <article class="ei-note-card">
+                        <div class="ei-note-matiere">{{ note.matiere ?? 'Matière' }}</div>
+                        <div class="ei-note-val">{{ note.valeur ?? '—' }} / 20</div>
+                        <div class="ei-note-coef">Coefficient : {{ note.coefficient ?? '—' }}</div>
+                    </article>
+                {% endfor %}
+            </div>
+        {% endif %}
+    </main>
 </div>
 {% endblock %}

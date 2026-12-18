@@ -10,44 +10,98 @@ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Exception\JsonException;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 
+#[IsGranted('ROLE_USER')]
 final class MessageController extends AbstractController
 {
-    #[Route('/message/{id}', name: 'app_message_index', methods: ['GET'])]
-    public function message(string $id, MessageRepository $repository): JsonResponse
+    // Récupération des messages de sa propre classe
+    #[Route('/message', name: 'app_message_index', methods: ['GET'])]
+    public function message(MessageRepository $repository): JsonResponse
     {
+        $utilisateur = $this->getUser();
+
+        if (!$utilisateur instanceof Utilisateur) {
+            return new JsonResponse([
+                'erreur' => 'Utilisateur non authentifié'
+            ], 401);
+        }
+
+        if (!$utilisateur->getClasse()) {
+            return new JsonResponse([
+                'erreur' => 'Aucune classe attribuée'
+            ], 403);
+        }
+
         $messages = $repository->createQueryBuilder('m')
             ->select('m.idMessage', 'm.contenu', 'm.dateEnvoi')
-            ->innerJoin('m.classe', 'c')
-            ->innerJoin(Utilisateur::class, 'u', 'WITH', 'u.classe = c')
-            ->where('u.identifiant = :id')
-            ->setParameter('id', $id)
+            ->where('m.classe = :classe')
+            ->setParameter('classe', $utilisateur->getClasse())
+            ->orderBy('m.dateEnvoi', 'DESC')
+            ->setMaxResults(100)
             ->getQuery()
             ->getArrayResult();
 
         return new JsonResponse($messages);
     }
 
-
-    #[Route('/message/ajout/{id}', name: 'app_message_add', methods: ['POST'])]
-    public function addMessage(string $id, Request $request, EntityManagerInterface $em): JsonResponse
+    // Ajout d'un message
+    #[Route('/message/ajout', name: 'app_message_add', methods: ['POST'])]
+    public function addMessage(
+        Request $request,
+        EntityManagerInterface $em
+    ): JsonResponse
     {
-        $data = $request->toArray();
+        $utilisateur = $this->getUser();
 
-        $utilisateur = $em->getRepository(Utilisateur::class)
-            ->findOneBy(['identifiant' => $id]);
-
-        if (!$utilisateur) {
-            return new JsonResponse(['erreur' => 'Utilisateur introuvable'], 404);
+        if (!$utilisateur instanceof Utilisateur) {
+            return new JsonResponse([
+                'erreur' => 'Utilisateur non authentifié'
+            ], 401);
         }
 
-        if (empty($data['contenu'])) {
-            return new JsonResponse(['erreur' => 'Message vide'], 400);
+        if (!$utilisateur->getClasse()) {
+            return new JsonResponse([
+                'erreur' => 'Aucune classe attribuée'
+            ], 403);
+        }
+
+        // Vérification du JSON
+        try {
+            $data = $request->toArray();
+        } catch (JsonException $e) {
+            return new JsonResponse([
+                'erreur' => 'JSON invalide'
+            ], 400);
+        }
+
+        // Vérification du type de contenu
+        if (!isset($data['contenu']) || !is_string($data['contenu'])) {
+            return new JsonResponse([
+                'erreur' => 'Contenu invalide'
+            ], 400);
+        }
+
+        $contenu = trim($data['contenu']);
+
+        // Interdire les messages vides
+        if ($contenu === '') {
+            return new JsonResponse([
+                'erreur' => 'Message vide'
+            ], 400);
+        }
+
+        // Limiter la taille du message
+        if (mb_strlen($contenu) > 1000) {
+            return new JsonResponse([
+                'erreur' => '1000 caractères maximum'
+            ], 400);
         }
 
         $message = new Message();
 
-        $message->setContenu($data['contenu']);
+        $message->setContenu($contenu);
         $message->setDateEnvoi(new \DateTimeImmutable());
         $message->setUtilisateur($utilisateur);
         $message->setClasse($utilisateur->getClasse());
@@ -55,66 +109,55 @@ final class MessageController extends AbstractController
         $em->persist($message);
         $em->flush();
 
-        return new JsonResponse(['message' => 'Message ajouté'], 201);
+        return new JsonResponse([
+            'message' => 'Message ajouté'
+        ], 201);
     }
 
-    #[Route('/message/suppression/{id}', name: 'app_message_remove', methods: ['DELETE'])]
-    public function removeMessage(int $id, MessageRepository $repository, EntityManagerInterface $em): JsonResponse
+    // Suppression d'un message
+    #[Route(
+        '/message/suppression/{id}',
+        name: 'app_message_remove',
+        requirements: ['id' => '\d+'],
+        methods: ['DELETE']
+    )]
+    public function removeMessage(
+        int $id,
+        MessageRepository $repository,
+        EntityManagerInterface $em
+    ): JsonResponse
     {
+        $utilisateur = $this->getUser();
+
+        if (!$utilisateur instanceof Utilisateur) {
+            return new JsonResponse([
+                'erreur' => 'Utilisateur non authentifié'
+            ], 401);
+        }
+
         $message = $repository->find($id);
 
         if (!$message) {
-            return new JsonResponse(['erreur' => 'Message introuvable'], 404);
+            return new JsonResponse([
+                'erreur' => 'Message introuvable'
+            ], 404);
+        }
+
+        // Seul l'auteur ou un administrateur peut supprimer
+        if (
+            $message->getUtilisateur() !== $utilisateur
+            && !$this->isGranted('ROLE_ADMIN')
+        ) {
+            return new JsonResponse([
+                'erreur' => 'Suppression non autorisée'
+            ], 403);
         }
 
         $em->remove($message);
         $em->flush();
 
-        return new JsonResponse(['message' => 'Message supprimé'], 200);
+        return new JsonResponse([
+            'message' => 'Message supprimé'
+        ], 200);
     }
 }
-
-// --- SQL caca ---
-// public function message(string $id, Connection $conn): Response
-//     {
-//         $sql = 'SELECT m.id_message, m.contenu, m.date_envoi
-//         FROM utilisateur u, Classe c, Message m
-//         WHERE u.id_classe = c.id_classe
-//         AND m.id_classe = c.id_classe
-//         AND u.identifiant = :id';
-
-//         // Envoie de la requête à la base de données
-//         $resultSet = $conn->executeQuery($sql, ['id' => $id]);
-
-//         // Récupère un tableau de lignes associatives : [['nom' => 'Dupont'], ...]
-//         $utilisateurs = $resultSet->fetchAllAssociative();
-
-
-//         // Affichage Web
-//         return new Response(
-//             // permet de transformer les données du tableau PHP en JSON
-//             json_encode($utilisateurs)
-//         );
-//     }
-// ----------------
-// public function Ajout_message(string $id, Connection $conn): Response
-// {
-//     $sql = 'SELECT m.id_message, m.contenu, m.date_envoi
-//     FROM utilisateur u, Classe c, Message m
-//     WHERE u.id_classe = c.id_classe
-//     AND m.id_classe = c.id_classe
-//     AND u.identifiant = :id';
-
-//     // Envoie de la requête à la base de données
-//     $resultSet = $conn->executeQuery($sql, ['id' => $id]);
-
-//     // Récupère un tableau de lignes associatives : [['nom' => 'Dupont'], ...]
-//     $utilisateurs = $resultSet->fetchAllAssociative();
-
-
-//     // Affichage Web
-//     return new Response(
-//         // permet de transformer les données du tableau PHP en JSON
-//         json_encode($utilisateurs)
-//     );
-// }

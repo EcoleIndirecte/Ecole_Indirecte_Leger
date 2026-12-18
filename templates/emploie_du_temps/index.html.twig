@@ -1,20 +1,1823 @@
+{#
+  Fichier : templates/emploie_du_temps/index.html.twig
+  Auteur : ROBBE Maxime
+  Version : 1.3
+  Description : Vue emploi du temps complète avec CSS et JS d'origine conservés,
+                redirections fonctionnelles sur les 5 onglets et bouton de déconnexion.
+#}
 {% extends 'base.html.twig' %}
 
-{% block title %}Hello EmploieDuTempsController!{% endblock %}
+{% block title %}Page emploi du temps{% endblock %}
 
 {% block body %}
+{% set jours_semaine = [
+    { key: 'Lundi', court: 'Lun' },
+    { key: 'Mardi', court: 'Mar' },
+    { key: 'Mercredi', court: 'Mer' },
+    { key: 'Jeudi', court: 'Jeu' },
+    { key: 'Vendredi', court: 'Ven' },
+] %}
+{% set liste_cours = cours|default([]) %}
+{% set current_user_id = user_id|default(app.request ? app.request.attributes.get('id') : null) %}
+{% set nav_urls = urls|default({}) %}
+{% set url_accueil = nav_urls.accueil ?? path('app_accueil') %}
+{% set url_edt = nav_urls.edt ?? (current_user_id ? path('app_emploie_index', { id: current_user_id }) : path('app_accueil')) %}
+{% set url_notes = nav_urls.notes ?? (current_user_id ? path('app_utilisateurs_index', { id: current_user_id }) : path('app_accueil')) %}
+{% set url_messages = nav_urls.message ?? (current_user_id ? path('app_affich_message', { id: current_user_id }) : path('app_accueil')) %}
+{% set url_profil = nav_urls.profil ?? path('app_espace_eleve') %}
+{% set url_deconnexion = logout_url ?? (nav_urls.deconnexion ?? path('app_deconnexion')) %}
+{% set add_rdv_url = path('app_ajout_rdv') %}
+
 <style>
-    .example-wrapper { margin: 1em auto; max-width: 800px; width: 95%; font: 18px/1.5 sans-serif; }
-    .example-wrapper code { background: #F5F5F5; padding: 2px 6px; }
+    :root {
+        --bg-app: #f6f8f6;
+        --bg-outer: #ebefec;
+        --surface: #ffffff;
+        --accent: #107058;
+        --accent-soft: #e6f2ec;
+        --text-main: #163a35;
+        --text-muted: #6f807b;
+        --border-subtle: rgba(22, 58, 53, 0.08);
+        --card-white: #ffffff;
+        --card-mint: #e7f3ec;
+        --card-lavender: #edf0fb;
+        --card-peach: #fdf0df;
+        --perso-accent: #b86a1f;
+        --perso-bg: #fdf4e7;
+        --danger: #b42318;
+        --danger-soft: #fef3f2;
+        --danger-border: rgba(180, 35, 24, 0.25);
+        --radius-card: 16px;
+        --radius-pill: 14px;
+        --shadow-card: 0 3px 12px rgba(22, 58, 53, 0.045);
+    }
+
+    *,
+    *::before,
+    *::after {
+        box-sizing: border-box;
+    }
+
+    body {
+        margin: 0;
+        background-color: var(--bg-app);
+        color: var(--text-main);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        min-height: 100vh;
+    }
+
+    body.modal-open {
+        overflow: hidden;
+    }
+
+    /* Structure globale (mobile : colonne, ordinateur : barre latérale + contenu) */
+    .schedule-app {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        width: 100%;
+    }
+
+    /* Marque dans la barre latérale (masquée sur mobile) */
+    .nav-brand {
+        display: none;
+    }
+
+    /* Barre de navigation (en bas sur mobile) */
+    .app-nav {
+        order: 2;
+        position: sticky;
+        bottom: 0;
+        z-index: 20;
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        padding: 0.6rem 0.5rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
+        background-color: var(--surface);
+        border-top: 1px solid var(--border-subtle);
+    }
+
+    .nav-links {
+        display: contents;
+    }
+
+    .nav-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.25rem;
+        text-align: center;
+        line-height: 1.15;
+        text-decoration: none;
+        color: var(--text-muted);
+        font-size: 0.68rem;
+        font-weight: 500;
+        transition: color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .nav-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 30px;
+        border-radius: 10px;
+        transition: background-color 0.15s ease;
+    }
+
+    .nav-item.is-active {
+        color: var(--accent);
+        font-weight: 700;
+    }
+
+    .nav-item.is-active .nav-icon {
+        background-color: var(--accent-soft);
+    }
+
+    .nav-item svg,
+    .nav-logout svg {
+        width: 19px;
+        height: 19px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex-shrink: 0;
+    }
+
+    .nav-logout {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.25rem;
+        text-align: center;
+        line-height: 1.15;
+        text-decoration: none;
+        color: var(--danger);
+        font-size: 0.68rem;
+        font-weight: 600;
+        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    /* Zone principale */
+    .schedule-content {
+        order: 1;
+        flex: 1;
+        width: 100%;
+        min-width: 0;
+        padding: 1.5rem 1.15rem 2rem;
+    }
+
+    /* En-tête */
+    .schedule-eyebrow {
+        margin: 0 0 0.25rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+    }
+
+    .schedule-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 0.85rem 1.25rem;
+        margin-bottom: 1.35rem;
+    }
+
+    .schedule-header h1 {
+        margin: 0;
+        font-size: clamp(1.45rem, 2.5vw, 1.95rem);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--text-main);
+        line-height: 1.15;
+    }
+
+    .header-controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.65rem;
+    }
+
+    .btn-add-rdv {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.56rem 0.95rem;
+        border: none;
+        border-radius: 12px;
+        background-color: var(--accent);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.84rem;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(16, 112, 88, 0.2);
+        transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    .btn-add-rdv:hover {
+        opacity: 0.93;
+        transform: translateY(-1px);
+    }
+
+    .btn-add-rdv svg {
+        width: 16px;
+        height: 16px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 2.3;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex-shrink: 0;
+    }
+
+    .month-label {
+        margin: 0 0 0.9rem;
+        font-size: 1.05rem;
+        font-weight: 700;
+        color: var(--text-main);
+    }
+
+    /* Sélecteur Jour / Semaine */
+    .view-switcher {
+        display: inline-flex;
+        padding: 0.22rem;
+        background-color: var(--surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(22, 58, 53, 0.04);
+    }
+
+    .view-btn {
+        padding: 0.42rem 0.85rem;
+        border: none;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .view-btn:hover {
+        color: var(--text-main);
+    }
+
+    .view-btn.is-active {
+        background-color: var(--accent);
+        color: #ffffff;
+    }
+
+    /* Ruban des jours (visible en vue Jour) */
+    .days-strip {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 0.55rem;
+        max-width: 580px;
+        margin-bottom: 1.6rem;
+    }
+
+    .schedule-app.view-week .days-strip {
+        display: none;
+    }
+
+    .day-pill {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.2rem;
+        padding: 0.7rem 0.25rem;
+        border: 1px solid rgba(22, 58, 53, 0.06);
+        border-radius: var(--radius-pill);
+        background-color: var(--surface);
+        color: var(--text-main);
+        font-family: inherit;
+        cursor: pointer;
+        box-shadow: 0 3px 10px rgba(22, 58, 53, 0.04);
+        transition: transform 0.15s ease, background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .day-pill:hover {
+        transform: translateY(-2px);
+    }
+
+    .day-pill .day-short {
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: var(--text-muted);
+    }
+
+    .day-pill .day-num {
+        font-size: 0.98rem;
+        font-weight: 700;
+    }
+
+    .day-pill.is-active {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+        box-shadow: 0 8px 18px rgba(16, 112, 88, 0.22);
+    }
+
+    .day-pill.is-active .day-short {
+        color: rgba(255, 255, 255, 0.85);
+    }
+
+    /* Grille de la semaine */
+    .week-grid {
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+    }
+
+    /* Panneau de journée */
+    .day-panel {
+        display: none;
+        min-width: 0;
+    }
+
+    .schedule-app.view-day .day-panel.is-active,
+    .schedule-app.view-week .day-panel {
+        display: block;
+    }
+
+    .day-panel-heading {
+        margin: 0 0 0.95rem;
+        font-size: 1rem;
+        font-weight: 700;
+    }
+
+    .day-heading-btn {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        width: 100%;
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: var(--text-main);
+        font: inherit;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .schedule-app.view-day .day-heading-btn {
+        cursor: default;
+        justify-content: flex-start;
+    }
+
+    .schedule-app.view-day .heading-badge {
+        display: none;
+    }
+
+    .schedule-app.view-week .day-heading-btn {
+        padding: 0.6rem 0.8rem;
+        border-radius: 13px;
+        background-color: var(--surface);
+        border: 1px solid rgba(22, 58, 53, 0.06);
+        box-shadow: 0 2px 8px rgba(22, 58, 53, 0.035);
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .schedule-app.view-week .day-heading-btn:hover {
+        border-color: rgba(16, 112, 88, 0.35);
+    }
+
+    .schedule-app.view-week .heading-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 28px;
+        height: 28px;
+        padding: 0 0.45rem;
+        border-radius: 9px;
+        background-color: var(--bg-app);
+        color: var(--text-muted);
+        font-size: 0.82rem;
+        font-weight: 700;
+    }
+
+    .schedule-app.view-week .day-panel.is-today .day-heading-btn {
+        border-color: rgba(16, 112, 88, 0.25);
+        background-color: #f0f7f4;
+    }
+
+    .schedule-app.view-week .day-panel.is-today .heading-badge {
+        background-color: var(--accent);
+        color: #ffffff;
+    }
+
+    /* Timeline & cartes */
+    .timeline {
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+    }
+
+    .timeline-row {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.85rem;
+    }
+
+    .time-label {
+        flex: 0 0 44px;
+        padding-top: 0.95rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .course-card {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        padding: 0.95rem 1.05rem 0.95rem 1.4rem;
+        border-radius: var(--radius-card);
+        background-color: var(--card-white);
+        border: 1px solid rgba(22, 58, 53, 0.05);
+        box-shadow: var(--shadow-card);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .course-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(22, 58, 53, 0.08);
+    }
+
+    .course-card::before {
+        content: "";
+        position: absolute;
+        left: 9px;
+        top: 13px;
+        bottom: 13px;
+        width: 4px;
+        border-radius: 999px;
+        background-color: var(--accent);
+    }
+
+    /* Alternance pastel pour les cours */
+    .timeline-row:nth-child(4n+1) .course-card { background-color: var(--card-white); }
+    .timeline-row:nth-child(4n+2) .course-card { background-color: var(--card-mint); }
+    .timeline-row:nth-child(4n+3) .course-card { background-color: var(--card-lavender); }
+    .timeline-row:nth-child(4n+4) .course-card { background-color: var(--card-peach); }
+
+    /* Distinction visuelle pour les rendez-vous personnels */
+    .timeline-row .course-card.is-perso {
+        background-color: var(--perso-bg);
+        border-color: rgba(184, 106, 31, 0.22);
+    }
+
+    .course-card.is-perso::before {
+        background-color: var(--perso-accent);
+    }
+
+    .course-card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.45rem;
+        margin-bottom: 0.3rem;
+    }
+
+    .course-card h3 {
+        margin: 0;
+        font-size: 0.96rem;
+        font-weight: 700;
+        color: var(--text-main);
+        line-height: 1.3;
+        overflow-wrap: break-word;
+    }
+
+    .perso-badge {
+        flex-shrink: 0;
+        padding: 0.14rem 0.5rem;
+        border-radius: 999px;
+        background-color: rgba(184, 106, 31, 0.14);
+        color: var(--perso-accent);
+        font-size: 0.68rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+    }
+
+    .course-meta {
+        margin: 0;
+        font-size: 0.82rem;
+        color: var(--text-muted);
+        line-height: 1.4;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: break-word;
+    }
+
+    /* État vide */
+    .empty-day {
+        margin: 0;
+        padding: 1.35rem 0.9rem;
+        text-align: center;
+        font-size: 0.86rem;
+        color: var(--text-muted);
+        background-color: var(--surface);
+        border: 1px dashed rgba(22, 58, 53, 0.16);
+        border-radius: var(--radius-card);
+    }
+
+    /* Modale d'ajout de rendez-vous perso */
+    .rdv-modal {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 0.75rem;
+        background-color: rgba(22, 58, 53, 0.42);
+        backdrop-filter: blur(2px);
+    }
+
+    .rdv-modal[hidden] {
+        display: none;
+    }
+
+    .rdv-dialog {
+        width: 100%;
+        max-width: 620px;
+        max-height: 92vh;
+        overflow-y: auto;
+        padding: 1.35rem 1.25rem 1.5rem;
+        border-radius: 20px;
+        background-color: var(--surface);
+        border: 1px solid var(--border-subtle);
+        box-shadow: 0 20px 50px rgba(22, 58, 53, 0.2);
+    }
+
+    .rdv-dialog-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1.1rem;
+    }
+
+    .rdv-dialog-head h2 {
+        margin: 0;
+        font-size: 1.22rem;
+        font-weight: 800;
+        color: var(--text-main);
+    }
+
+    .rdv-dialog-sub {
+        margin: 0.2rem 0 0;
+        font-size: 0.82rem;
+        color: var(--text-muted);
+    }
+
+    .rdv-close-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 34px;
+        height: 34px;
+        border: 1px solid var(--border-subtle);
+        border-radius: 10px;
+        background-color: var(--bg-app);
+        color: var(--text-main);
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    .rdv-close-btn svg {
+        width: 17px;
+        height: 17px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 2;
+        stroke-linecap: round;
+    }
+
+    .rdv-form {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .rdv-field-row {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+    }
+
+    .rdv-time-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    .rdv-field label,
+    .rdv-section-label {
+        display: block;
+        margin: 0 0 0.35rem;
+        font-size: 0.8rem;
+        font-weight: 700;
+        color: var(--text-main);
+    }
+
+    .rdv-input,
+    .rdv-select {
+        width: 100%;
+        padding: 0.62rem 0.8rem;
+        border: 1px solid var(--border-subtle);
+        border-radius: 11px;
+        background-color: var(--bg-app);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 0.9rem;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .rdv-input:focus,
+    .rdv-select:focus {
+        outline: none;
+        border-color: rgba(16, 112, 88, 0.5);
+        box-shadow: 0 0 0 3px rgba(16, 112, 88, 0.12);
+    }
+
+    /* Bloc propositions selon durée */
+    .rdv-proposals-box {
+        padding: 0.95rem;
+        border-radius: 14px;
+        background-color: var(--bg-app);
+        border: 1px solid var(--border-subtle);
+    }
+
+    .rdv-proposals-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.65rem;
+    }
+
+    .rdv-proposals-top .rdv-section-label {
+        margin: 0;
+    }
+
+    .rdv-scope-select {
+        width: auto;
+        min-width: 155px;
+        padding: 0.36rem 0.65rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        background-color: var(--surface);
+    }
+
+    .duration-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        margin-bottom: 0.65rem;
+    }
+
+    .duration-chip {
+        padding: 0.38rem 0.72rem;
+        border: 1px solid var(--border-subtle);
+        border-radius: 999px;
+        background-color: var(--surface);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 0.8rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .duration-chip:hover {
+        border-color: rgba(16, 112, 88, 0.4);
+    }
+
+    .duration-chip.is-active {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+    }
+
+    .custom-duration-row {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        margin-bottom: 0.75rem;
+        font-size: 0.8rem;
+        color: var(--text-muted);
+    }
+
+    .custom-duration-input {
+        width: 82px;
+        padding: 0.34rem 0.55rem;
+        font-size: 0.84rem;
+        background-color: var(--surface);
+    }
+
+    .proposals-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.5rem;
+        font-size: 0.78rem;
+        color: var(--text-muted);
+    }
+
+    .proposals-list {
+        max-height: 210px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+        padding-right: 0.2rem;
+    }
+
+    .proposal-day-title {
+        margin: 0 0 0.35rem;
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-muted);
+    }
+
+    .proposal-slots-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+        gap: 0.4rem;
+    }
+
+    .slot-pill {
+        padding: 0.44rem 0.45rem;
+        border: 1px solid rgba(16, 112, 88, 0.18);
+        border-radius: 10px;
+        background-color: var(--surface);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 0.78rem;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .slot-pill:hover {
+        border-color: var(--accent);
+        background-color: var(--accent-soft);
+    }
+
+    .slot-pill.is-selected {
+        background-color: var(--accent);
+        border-color: var(--accent);
+        color: #ffffff;
+    }
+
+    .proposals-empty {
+        margin: 0;
+        padding: 0.85rem;
+        text-align: center;
+        font-size: 0.82rem;
+        color: var(--text-muted);
+        border: 1px dashed rgba(22, 58, 53, 0.18);
+        border-radius: 10px;
+        background-color: var(--surface);
+    }
+
+    /* Statut conflit / disponibilité */
+    .rdv-status {
+        margin: 0;
+        padding: 0.65rem 0.85rem;
+        border-radius: 11px;
+        font-size: 0.82rem;
+        font-weight: 600;
+        line-height: 1.4;
+    }
+
+    .rdv-status[hidden] {
+        display: none;
+    }
+
+    .rdv-status.is-ok {
+        background-color: var(--accent-soft);
+        color: var(--accent);
+        border: 1px solid rgba(16, 112, 88, 0.22);
+    }
+
+    .rdv-status.is-error {
+        background-color: var(--danger-soft);
+        color: var(--danger);
+        border: 1px solid var(--danger-border);
+    }
+
+    .rdv-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 0.6rem;
+        padding-top: 0.35rem;
+    }
+
+    .rdv-btn-secondary {
+        padding: 0.62rem 1rem;
+        border: 1px solid var(--border-subtle);
+        border-radius: 11px;
+        background-color: var(--surface);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 0.86rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    .rdv-btn-primary {
+        padding: 0.62rem 1.2rem;
+        border: none;
+        border-radius: 11px;
+        background-color: var(--accent);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.86rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition: opacity 0.15s ease;
+    }
+
+    .rdv-btn-primary:hover:not(:disabled) {
+        opacity: 0.92;
+    }
+
+    .rdv-btn-primary:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    /* Focus clavier */
+    .view-btn:focus-visible,
+    .day-pill:focus-visible,
+    .day-heading-btn:focus-visible,
+    .nav-item:focus-visible,
+    .nav-logout:focus-visible,
+    .btn-add-rdv:focus-visible,
+    .rdv-close-btn:focus-visible,
+    .duration-chip:focus-visible,
+    .slot-pill:focus-visible,
+    .rdv-btn-secondary:focus-visible,
+    .rdv-btn-primary:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    /* Tablette (640px à 899px) */
+    @media (min-width: 640px) {
+        .schedule-content {
+            padding: 1.75rem 1.75rem 2.25rem;
+        }
+
+        .schedule-app.view-day .week-grid {
+            max-width: 720px;
+        }
+
+        .schedule-app.view-week .week-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.25rem;
+            align-items: start;
+        }
+
+        .schedule-app.view-week .time-label {
+            display: none;
+        }
+
+        .schedule-app.view-week .course-card {
+            padding: 0.85rem 0.95rem 0.85rem 1.25rem;
+        }
+
+        .rdv-modal {
+            align-items: center;
+            padding: 1.25rem;
+        }
+
+        .rdv-dialog {
+            padding: 1.55rem 1.65rem 1.65rem;
+        }
+
+        .rdv-field-row {
+            grid-template-columns: 1.3fr 1fr;
+        }
+    }
+
+    /* Ordinateur (900px et plus) : barre latérale gauche + grille semaine */
+    @media (min-width: 900px) {
+        .schedule-app {
+            flex-direction: row;
+        }
+
+        .app-nav {
+            order: 1;
+            position: sticky;
+            top: 0;
+            bottom: auto;
+            height: 100vh;
+            width: 225px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 1.75rem;
+            padding: 1.75rem 1rem;
+            border-top: none;
+            border-right: 1px solid var(--border-subtle);
+        }
+
+        .nav-brand {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            padding: 0 0.55rem;
+        }
+
+        .brand-mark {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background-color: var(--accent);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 0.95rem;
+        }
+
+        .brand-text {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.2;
+        }
+
+        .brand-text strong {
+            font-size: 0.95rem;
+            color: var(--text-main);
+        }
+
+        .brand-text span {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+
+        .nav-links {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .nav-item {
+            flex-direction: row;
+            gap: 0.75rem;
+            padding: 0.65rem 0.8rem;
+            border-radius: 12px;
+            font-size: 0.92rem;
+            text-align: left;
+        }
+
+        .nav-item:hover {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+        }
+
+        .nav-item.is-active {
+            background-color: var(--accent-soft);
+            color: var(--accent);
+        }
+
+        .nav-icon {
+            width: auto;
+            height: auto;
+            border-radius: 0;
+            background: transparent;
+        }
+
+        .nav-item.is-active .nav-icon {
+            background: transparent;
+        }
+
+        .nav-logout {
+            margin-top: auto;
+            flex-direction: row;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.65rem 0.85rem;
+            border: 1px solid rgba(22, 58, 53, 0.14);
+            border-radius: 12px;
+            background-color: var(--surface);
+            color: var(--text-main);
+            font-size: 0.86rem;
+            font-weight: 700;
+        }
+
+        .nav-logout:hover {
+            background-color: var(--danger-soft);
+            border-color: var(--danger-border);
+            color: var(--danger);
+        }
+
+        .schedule-content {
+            order: 2;
+            padding: 2rem 2.25rem 2.5rem;
+            max-width: 1480px;
+        }
+
+        .schedule-app.view-week .week-grid {
+            grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+            gap: 1rem;
+        }
+
+        .schedule-app.view-day .day-panel.is-active {
+            max-width: 780px;
+        }
+    }
+
+    /* Grand écran (1280px et plus) : les 5 jours côte à côte */
+    @media (min-width: 1280px) {
+        .schedule-app.view-week .week-grid {
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 0.95rem;
+        }
+
+        .schedule-app.view-week .course-card h3 {
+            font-size: 0.9rem;
+        }
+
+        .schedule-app.view-week .course-meta {
+            font-size: 0.78rem;
+        }
+    }
 </style>
 
-<div class="example-wrapper">
-    <h1>Hello {{ controller_name }}! ✅</h1>
+<div class="schedule-app view-day" id="scheduleApp">
+    <main class="schedule-content">
+        <div class="schedule-header">
+            <div>
+                <p class="schedule-eyebrow">Planning hebdomadaire</p>
+                <h1>Mon emploi du temps</h1>
+            </div>
 
-    This friendly message is coming from:
-    <ul>
-        <li>Your controller at <code>/var/www/html/AP/Ecole_Indirecte/src/Controller/EmploieDuTempsController.php</code></li>
-        <li>Your template at <code>/var/www/html/AP/Ecole_Indirecte/templates/emploie_du_temps/index.html.twig</code></li>
-    </ul>
+            <div class="header-controls">
+                <div class="view-switcher" role="group" aria-label="Mode d'affichage">
+                    <button type="button" class="view-btn is-active" data-view="day" aria-pressed="true">Jour</button>
+                    <button type="button" class="view-btn" data-view="week" aria-pressed="false">Semaine</button>
+                </div>
+
+                {% if current_user_id %}
+                    <button type="button" class="btn-add-rdv" id="openRdvBtn">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                        <span>Ajouter un RDV</span>
+                    </button>
+                {% endif %}
+            </div>
+        </div>
+
+        <p class="month-label" id="monthLabel">Emploi du temps</p>
+
+        <nav class="days-strip" aria-label="Jours de la semaine">
+            {% for jour in jours_semaine %}
+                <button
+                    type="button"
+                    class="day-pill{{ loop.first ? ' is-active' : '' }}"
+                    data-day="{{ jour.key }}"
+                >
+                    <span class="day-short">{{ jour.court }}</span>
+                    <span class="day-num">--</span>
+                </button>
+            {% endfor %}
+        </nav>
+
+        <div class="week-grid">
+            {% for jour in jours_semaine %}
+                {% set cours_du_jour = liste_cours
+                    |filter(item => (item.jour ?? '')|trim|lower == jour.key|lower)
+                    |sort((a, b) => (a.heure_debut ? a.heure_debut|date('H:i') : '') <=> (b.heure_debut ? b.heure_debut|date('H:i') : '')) %}
+
+                <section
+                    class="day-panel{{ loop.first ? ' is-active' : '' }}"
+                    data-day="{{ jour.key }}"
+                    data-count="{{ cours_du_jour|length }}"
+                >
+                    <h2 class="day-panel-heading">
+                        <button type="button" class="day-heading-btn" data-day="{{ jour.key }}">
+                            <span class="heading-label">{{ jour.key }}</span>
+                            <span class="heading-badge">--</span>
+                        </button>
+                    </h2>
+
+                    <div class="timeline">
+                        {% for item in cours_du_jour %}
+                            {% set type_item = item.type ?? 'cours' %}
+                            {% set debut_fmt = item.heure_debut ? item.heure_debut|date('H:i') : '' %}
+                            {% set fin_fmt = item.heure_fin ? item.heure_fin|date('H:i') : '' %}
+                            {% set item_titre = item.matiere ?? 'Cours' %}
+                            {% set item_salle = item.salle_de_cours ?? '' %}
+                            <div
+                                class="timeline-row"
+                                data-id="{{ item.id_emploi_du_temps ?? loop.index }}"
+                                data-day="{{ jour.key }}"
+                                data-start="{{ debut_fmt }}"
+                                data-end="{{ fin_fmt }}"
+                                data-title="{{ item_titre }}"
+                                data-type="{{ type_item }}"
+                            >
+                                <span class="time-label">{{ debut_fmt ?: '--:--' }}</span>
+                                <article class="course-card{{ type_item == 'perso' ? ' is-perso' : '' }}">
+                                    <div class="course-card-head">
+                                        <h3>{{ item_titre }}</h3>
+                                        {% if type_item == 'perso' %}
+                                            <span class="perso-badge">Perso</span>
+                                        {% endif %}
+                                    </div>
+                                    <p class="course-meta">
+                                        {{ debut_fmt ?: '--:--' }} – {{ fin_fmt ?: '--:--' }}{% if item_salle %} · {{ item_salle }}{% endif %}
+                                    </p>
+                                </article>
+                            </div>
+                        {% else %}
+                            <p class="empty-day">Aucun cours prévu.</p>
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endfor %}
+        </div>
+    </main>
+
+    <nav class="app-nav" aria-label="Navigation principale">
+        <div class="nav-brand">
+            <span class="brand-mark">E</span>
+            <span class="brand-text">
+                <strong>Planning</strong>
+                <span>Espace élève</span>
+            </span>
+        </div>
+
+        <div class="nav-links">
+            <a href="{{ url_accueil }}" class="nav-item">
+                <span class="nav-icon">
+                    <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+                </span>
+                <span>Accueil</span>
+            </a>
+            <a href="{{ url_edt }}" class="nav-item is-active" aria-current="page">
+                <span class="nav-icon">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                </span>
+                <span>Emploi du temps</span>
+            </a>
+            <a href="{{ url_notes }}" class="nav-item">
+                <span class="nav-icon">
+                    <svg viewBox="0 0 24 24"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+                </span>
+                <span>Notes</span>
+            </a>
+            <a href="{{ url_messages }}" class="nav-item">
+                <span class="nav-icon">
+                    <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                <span>Messages</span>
+            </a>
+            <a href="{{ url_profil }}" class="nav-item">
+                <span class="nav-icon">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
+                </span>
+                <span>Profil</span>
+            </a>
+        </div>
+
+        <a href="{{ url_deconnexion }}" class="nav-logout" aria-label="Se déconnecter">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                <polyline points="16 17 21 12 16 7"/>
+                <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            <span>Se déconnecter</span>
+        </a>
+    </nav>
 </div>
+
+{% if current_user_id %}
+    <div class="rdv-modal" id="rdvModal" role="dialog" aria-modal="true" aria-labelledby="rdvModalTitle" hidden>
+        <div class="rdv-dialog">
+            <div class="rdv-dialog-head">
+                <div>
+                    <h2 id="rdvModalTitle">Ajouter un rendez-vous perso</h2>
+                    <p class="rdv-dialog-sub">Choisis la durée voulue pour voir les créneaux qui ne coupent aucun cours.</p>
+                </div>
+                <button type="button" class="rdv-close-btn" id="closeRdvBtn" aria-label="Fermer la fenêtre">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <form
+                class="rdv-form"
+                id="rdvForm"
+                data-add-url="{{ add_rdv_url }}"
+                data-user-id="{{ current_user_id }}"
+            >
+                <div class="rdv-field-row">
+                    <div class="rdv-field">
+                        <label for="rdvTitle">Titre du rendez-vous</label>
+                        <input
+                            type="text"
+                            id="rdvTitle"
+                            class="rdv-input"
+                            maxlength="120"
+                            placeholder="Ex. : Médecin, révisions, sport…"
+                            required
+                        >
+                    </div>
+                    <div class="rdv-field">
+                        <label for="rdvPlace">Lieu (optionnel)</label>
+                        <input
+                            type="text"
+                            id="rdvPlace"
+                            class="rdv-input"
+                            maxlength="120"
+                            placeholder="Ex. : Cabinet, bibliothèque…"
+                        >
+                    </div>
+                </div>
+
+                <div class="rdv-proposals-box">
+                    <div class="rdv-proposals-top">
+                        <span class="rdv-section-label">Durée souhaitée</span>
+                        <select id="rdvProposalScope" class="rdv-select rdv-scope-select" aria-label="Jour des propositions">
+                            <option value="all">Toute la semaine</option>
+                            {% for jour in jours_semaine %}
+                                <option value="{{ jour.key }}">{{ jour.key }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="duration-chips" role="group" aria-label="Choisir une durée">
+                        <button type="button" class="duration-chip" data-duration="30">30 min</button>
+                        <button type="button" class="duration-chip is-active" data-duration="60">1 h</button>
+                        <button type="button" class="duration-chip" data-duration="90">1 h 30</button>
+                        <button type="button" class="duration-chip" data-duration="120">2 h</button>
+                        <button type="button" class="duration-chip" data-duration="180">3 h</button>
+                        <button type="button" class="duration-chip" data-duration="240">4 h</button>
+                    </div>
+
+                    <div class="custom-duration-row">
+                        <label for="rdvCustomHours">Ou durée libre :</label>
+                        <input
+                            type="number"
+                            id="rdvCustomHours"
+                            class="rdv-input custom-duration-input"
+                            min="0.25"
+                            max="12"
+                            step="0.25"
+                            value="1"
+                        >
+                        <span>heure(s)</span>
+                    </div>
+
+                    <div class="proposals-header">
+                        <span>Créneaux libres (08:00 – 20:00)</span>
+                        <span id="proposalsCount">0 créneau</span>
+                    </div>
+
+                    <div class="proposals-list" id="proposalsList" aria-live="polite"></div>
+                </div>
+
+                <div class="rdv-field">
+                    <label for="rdvDay">Jour sélectionné</label>
+                    <select id="rdvDay" class="rdv-select" required>
+                        {% for jour in jours_semaine %}
+                            <option value="{{ jour.key }}">{{ jour.key }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="rdv-time-row">
+                    <div class="rdv-field">
+                        <label for="rdvStart">Heure de début</label>
+                        <input type="time" id="rdvStart" class="rdv-input" required>
+                    </div>
+                    <div class="rdv-field">
+                        <label for="rdvEnd">Heure de fin</label>
+                        <input type="time" id="rdvEnd" class="rdv-input" required>
+                    </div>
+                </div>
+
+                <p class="rdv-status" id="rdvSlotStatus" role="status" aria-live="polite" hidden></p>
+                <p class="rdv-status" id="rdvFeedback" role="alert" aria-live="polite" hidden></p>
+
+                <div class="rdv-actions">
+                    <button type="button" class="rdv-btn-secondary" id="cancelRdvBtn">Annuler</button>
+                    <button type="submit" class="rdv-btn-primary" id="rdvSubmit">Ajouter le rendez-vous</button>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endif %}
+
+<script>
+    (() => {
+        const app = document.getElementById('scheduleApp');
+        const pills = Array.from(app.querySelectorAll('.day-pill'));
+        const panels = Array.from(app.querySelectorAll('.day-panel'));
+        const viewBtns = Array.from(app.querySelectorAll('.view-btn'));
+        const headingBtns = Array.from(app.querySelectorAll('.day-heading-btn'));
+        const monthLabel = document.getElementById('monthLabel');
+
+        const capitalize = (str) => str.charAt(0).toUpperCase() + str.slice(1);
+        const dayKeys = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi'];
+
+        // Dates dynamiques de la semaine en cours
+        const today = new Date();
+        const jsDay = today.getDay();
+        const diffToMonday = jsDay === 0 ? -6 : 1 - jsDay;
+        const monday = new Date(today);
+        monday.setDate(today.getDate() + diffToMonday);
+
+        monthLabel.textContent = capitalize(
+            today.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+        );
+
+        const dayDates = {};
+        pills.forEach((pill, index) => {
+            const d = new Date(monday);
+            d.setDate(monday.getDate() + index);
+            const dayKey = pill.dataset.day;
+            const num = String(d.getDate()).padStart(2, '0');
+            const fullLabel = capitalize(
+                d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+            );
+
+            dayDates[dayKey] = { fullLabel, shortLabel: dayKey, num };
+            pill.querySelector('.day-num').textContent = num;
+
+            const panel = panels[index];
+            if (panel) {
+                if (d.toDateString() === today.toDateString()) {
+                    panel.classList.add('is-today');
+                }
+                panel.querySelector('.heading-badge').textContent = num;
+            }
+        });
+
+        let currentView = 'day';
+        let activeDay = dayKeys[0];
+
+        const updateHeadingLabels = () => {
+            panels.forEach((panel) => {
+                const info = dayDates[panel.dataset.day];
+                if (!info) return;
+                panel.querySelector('.heading-label').textContent =
+                    currentView === 'week' ? info.shortLabel : info.fullLabel;
+            });
+        };
+
+        const setView = (view) => {
+            currentView = view;
+            app.classList.toggle('view-day', view === 'day');
+            app.classList.toggle('view-week', view === 'week');
+            viewBtns.forEach((btn) => {
+                const active = btn.dataset.view === view;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-pressed', String(active));
+            });
+            updateHeadingLabels();
+        };
+
+        const selectDay = (dayKey) => {
+            activeDay = dayKey;
+            pills.forEach((p) => p.classList.toggle('is-active', p.dataset.day === dayKey));
+            panels.forEach((p) => p.classList.toggle('is-active', p.dataset.day === dayKey));
+        };
+
+        viewBtns.forEach((btn) => {
+            btn.addEventListener('click', () => setView(btn.dataset.view));
+        });
+
+        pills.forEach((pill) => {
+            pill.addEventListener('click', () => {
+                selectDay(pill.dataset.day);
+                setView('day');
+            });
+        });
+
+        // En vue Semaine, cliquer sur l'en-tête d'un jour l'ouvre en vue Jour
+        headingBtns.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (currentView === 'week') {
+                    selectDay(btn.dataset.day);
+                    setView('day');
+                }
+            });
+        });
+
+        // Sélection initiale du jour pertinent
+        const todayKey = jsDay >= 1 && jsDay <= 5 ? dayKeys[jsDay - 1] : null;
+        const todayPanel = panels.find((p) => p.dataset.day === todayKey && Number(p.dataset.count) > 0);
+        const firstFilled = panels.find((p) => Number(p.dataset.count) > 0);
+        selectDay((todayPanel || firstFilled || panels[0]).dataset.day);
+
+        // Par défaut : vue Semaine sur ordinateur, vue Jour sur mobile
+        setView(window.matchMedia('(min-width: 900px)').matches ? 'week' : 'day');
+
+        // ---- Gestion de la modale de rendez-vous perso et des créneaux libres ----
+        const openRdvBtn = document.getElementById('openRdvBtn');
+        const rdvModal = document.getElementById('rdvModal');
+        if (!openRdvBtn || !rdvModal) return;
+
+        const closeRdvBtn = document.getElementById('closeRdvBtn');
+        const cancelRdvBtn = document.getElementById('cancelRdvBtn');
+        const rdvForm = document.getElementById('rdvForm');
+        const rdvTitle = document.getElementById('rdvTitle');
+        const rdvPlace = document.getElementById('rdvPlace');
+        const rdvProposalScope = document.getElementById('rdvProposalScope');
+        const durationChips = Array.from(rdvModal.querySelectorAll('.duration-chip'));
+        const rdvCustomHours = document.getElementById('rdvCustomHours');
+        const proposalsCount = document.getElementById('proposalsCount');
+        const proposalsList = document.getElementById('proposalsList');
+        const rdvDay = document.getElementById('rdvDay');
+        const rdvStart = document.getElementById('rdvStart');
+        const rdvEnd = document.getElementById('rdvEnd');
+        const rdvSlotStatus = document.getElementById('rdvSlotStatus');
+        const rdvFeedback = document.getElementById('rdvFeedback');
+        const rdvSubmit = document.getElementById('rdvSubmit');
+
+        const DAY_START = 8 * 60;  // 08:00
+        const DAY_END = 20 * 60;   // 20:00
+        const STEP_MIN = 30;
+        let selectedDurationMin = 60;
+
+        const timeToMinutes = (str) => {
+            if (!str || !/^\d{2}:\d{2}$/.test(str)) return null;
+            const [h, m] = str.split(':').map(Number);
+            if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+            return h * 60 + m;
+        };
+
+        const minutesToTime = (total) => {
+            const h = String(Math.floor(total / 60)).padStart(2, '0');
+            const m = String(total % 60).padStart(2, '0');
+            return `${h}:${m}`;
+        };
+
+        // Lecture des cours et rendez-vous déjà présents dans l'emploi du temps
+        const busyByDay = {};
+        dayKeys.forEach((d) => { busyByDay[d] = []; });
+
+        app.querySelectorAll('.timeline-row').forEach((row) => {
+            const day = row.dataset.day;
+            const start = timeToMinutes(row.dataset.start);
+            const end = timeToMinutes(row.dataset.end);
+            if (!day || !busyByDay[day] || start === null || end === null || start >= end) return;
+            busyByDay[day].push({
+                start,
+                end,
+                startLabel: row.dataset.start,
+                endLabel: row.dataset.end,
+                title: row.dataset.title || 'Cours',
+                type: row.dataset.type || 'cours',
+            });
+        });
+
+        const getMergedIntervals = (day) => {
+            const items = (busyByDay[day] || [])
+                .map((item) => ({ start: item.start, end: item.end }))
+                .sort((a, b) => a.start - b.start);
+
+            const merged = [];
+            for (const cur of items) {
+                if (merged.length === 0 || cur.start > merged[merged.length - 1].end) {
+                    merged.push({ start: cur.start, end: cur.end });
+                } else {
+                    merged[merged.length - 1].end = Math.max(merged[merged.length - 1].end, cur.end);
+                }
+            }
+            return merged;
+        };
+
+        const getFreeSlotsForDay = (day, durationMin) => {
+            if (!durationMin || durationMin < 15 || durationMin > DAY_END - DAY_START) return [];
+            const merged = getMergedIntervals(day);
+            const gaps = [];
+            let cursor = DAY_START;
+
+            for (const busy of merged) {
+                if (busy.end <= DAY_START) continue;
+                if (busy.start >= DAY_END) break;
+                const bStart = Math.max(busy.start, DAY_START);
+                const bEnd = Math.min(busy.end, DAY_END);
+                if (bStart > cursor) {
+                    gaps.push({ start: cursor, end: bStart });
+                }
+                cursor = Math.max(cursor, bEnd);
+            }
+
+            if (cursor < DAY_END) {
+                gaps.push({ start: cursor, end: DAY_END });
+            }
+
+            const slots = [];
+            for (const gap of gaps) {
+                if (gap.end - gap.start < durationMin) continue;
+                const seen = new Set();
+                let t = gap.start;
+                while (t + durationMin <= gap.end) {
+                    seen.add(t);
+                    slots.push({
+                        day,
+                        start: t,
+                        end: t + durationMin,
+                        startLabel: minutesToTime(t),
+                        endLabel: minutesToTime(t + durationMin),
+                    });
+                    t += STEP_MIN;
+                }
+                const lastPossible = gap.end - durationMin;
+                if (!seen.has(lastPossible)) {
+                    slots.push({
+                        day,
+                        start: lastPossible,
+                        end: gap.end,
+                        startLabel: minutesToTime(lastPossible),
+                        endLabel: minutesToTime(gap.end),
+                    });
+                }
+            }
+
+            return slots;
+        };
+
+        const findConflicts = (day, startMin, endMin) => {
+            return (busyByDay[day] || []).filter(
+                (item) => startMin < item.end && endMin > item.start
+            );
+        };
+
+        const setStatus = (el, text, type) => {
+            el.textContent = text;
+            el.className = `rdv-status ${type === 'error' ? 'is-error' : 'is-ok'}`;
+            el.hidden = false;
+        };
+
+        const syncSelectedSlotHighlight = () => {
+            proposalsList.querySelectorAll('.slot-pill').forEach((pill) => {
+                const isSelected =
+                    pill.dataset.day === rdvDay.value &&
+                    pill.dataset.start === rdvStart.value &&
+                    pill.dataset.end === rdvEnd.value;
+                pill.classList.toggle('is-selected', isSelected);
+            });
+        };
+
+        const validateSlot = () => {
+            const day = rdvDay.value;
+            const startMin = timeToMinutes(rdvStart.value);
+            const endMin = timeToMinutes(rdvEnd.value);
+
+            syncSelectedSlotHighlight();
+
+            if (startMin === null || endMin === null) {
+                rdvSlotStatus.hidden = true;
+                rdvSubmit.disabled = true;
+                return false;
+            }
+
+            if (startMin >= endMin) {
+                setStatus(rdvSlotStatus, 'L’heure de fin doit être après l’heure de début.', 'error');
+                rdvSubmit.disabled = true;
+                return false;
+            }
+
+            const conflicts = findConflicts(day, startMin, endMin);
+            if (conflicts.length > 0) {
+                const details = conflicts
+                    .map((c) => `« ${c.title} » (${c.startLabel} – ${c.endLabel})`)
+                    .join(', ');
+                setStatus(
+                    rdvSlotStatus,
+                    `Conflit détecté : ce créneau coupe ${details}.`,
+                    'error'
+                );
+                rdvSubmit.disabled = true;
+                return false;
+            }
+
+            setStatus(rdvSlotStatus, 'Créneau disponible : aucun cours n’est coupé.', 'ok');
+            rdvSubmit.disabled = false;
+            return true;
+        };
+
+        const renderProposals = (autoSelectFirst = false) => {
+            proposalsList.textContent = '';
+            const scope = rdvProposalScope.value;
+            const targetDays = scope === 'all' ? dayKeys : [scope];
+            let totalSlots = 0;
+            let firstSlot = null;
+
+            targetDays.forEach((day) => {
+                const slots = getFreeSlotsForDay(day, selectedDurationMin);
+                if (slots.length === 0) return;
+
+                totalSlots += slots.length;
+                if (!firstSlot) {
+                    firstSlot = slots[0];
+                }
+
+                const group = document.createElement('div');
+                if (scope === 'all') {
+                    const heading = document.createElement('p');
+                    heading.className = 'proposal-day-title';
+                    heading.textContent = day;
+                    group.appendChild(heading);
+                }
+
+                const grid = document.createElement('div');
+                grid.className = 'proposal-slots-grid';
+
+                slots.forEach((slot) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'slot-pill';
+                    btn.dataset.day = slot.day;
+                    btn.dataset.start = slot.startLabel;
+                    btn.dataset.end = slot.endLabel;
+                    btn.textContent = `${slot.startLabel} – ${slot.endLabel}`;
+                    btn.addEventListener('click', () => {
+                        rdvDay.value = slot.day;
+                        rdvStart.value = slot.startLabel;
+                        rdvEnd.value = slot.endLabel;
+                        rdvFeedback.hidden = true;
+                        validateSlot();
+                    });
+                    grid.appendChild(btn);
+                });
+
+                group.appendChild(grid);
+                proposalsList.appendChild(group);
+            });
+
+            proposalsCount.textContent =
+                totalSlots > 1 ? `${totalSlots} créneaux` : `${totalSlots} créneau`;
+
+            if (totalSlots === 0) {
+                const empty = document.createElement('p');
+                empty.className = 'proposals-empty';
+                empty.textContent =
+                    'Aucun créneau libre de cette durée entre 08:00 et 20:00 sans couper un cours.';
+                proposalsList.appendChild(empty);
+                if (autoSelectFirst) {
+                    rdvStart.value = '';
+                    rdvEnd.value = '';
+                }
+            } else if (autoSelectFirst && firstSlot) {
+                rdvDay.value = firstSlot.day;
+                rdvStart.value = firstSlot.startLabel;
+                rdvEnd.value = firstSlot.endLabel;
+            }
+
+            syncSelectedSlotHighlight();
+        };
+
+        const openModal = () => {
+            rdvFeedback.hidden = true;
+            rdvProposalScope.value = currentView === 'week' ? 'all' : activeDay;
+            rdvDay.value = activeDay;
+            renderProposals(true);
+            validateSlot();
+            rdvModal.hidden = false;
+            document.body.classList.add('modal-open');
+            rdvTitle.focus();
+        };
+
+        const closeModal = () => {
+            rdvModal.hidden = true;
+            document.body.classList.remove('modal-open');
+            openRdvBtn.focus();
+        };
+
+        openRdvBtn.addEventListener('click', openModal);
+        closeRdvBtn.addEventListener('click', closeModal);
+        cancelRdvBtn.addEventListener('click', closeModal);
+
+        rdvModal.addEventListener('click', (event) => {
+            if (event.target === rdvModal) {
+                closeModal();
+            }
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && !rdvModal.hidden) {
+                closeModal();
+            }
+        });
+
+        durationChips.forEach((chip) => {
+            chip.addEventListener('click', () => {
+                durationChips.forEach((c) => c.classList.toggle('is-active', c === chip));
+                selectedDurationMin = Number(chip.dataset.duration);
+                rdvCustomHours.value = String(selectedDurationMin / 60);
+                renderProposals(false);
+            });
+        });
+
+        rdvCustomHours.addEventListener('input', () => {
+            const hours = parseFloat(rdvCustomHours.value);
+            if (Number.isNaN(hours) || hours < 0.25 || hours > 12) {
+                selectedDurationMin = 0;
+                durationChips.forEach((c) => c.classList.remove('is-active'));
+                renderProposals(false);
+                return;
+            }
+            selectedDurationMin = Math.round(hours * 60);
+            durationChips.forEach((c) =>
+                c.classList.toggle('is-active', Number(c.dataset.duration) === selectedDurationMin)
+            );
+            renderProposals(false);
+        });
+
+        rdvProposalScope.addEventListener('change', () => {
+            if (rdvProposalScope.value !== 'all') {
+                rdvDay.value = rdvProposalScope.value;
+            }
+            renderProposals(false);
+            validateSlot();
+        });
+
+        [rdvDay, rdvStart, rdvEnd].forEach((field) => {
+            field.addEventListener('input', () => {
+                rdvFeedback.hidden = true;
+                validateSlot();
+            });
+            field.addEventListener('change', () => {
+                rdvFeedback.hidden = true;
+                validateSlot();
+            });
+        });
+
+        rdvForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            rdvFeedback.hidden = true;
+
+            const titre = rdvTitle.value.trim();
+            if (!titre) {
+                setStatus(rdvFeedback, 'Le titre du rendez-vous est requis.', 'error');
+                rdvTitle.focus();
+                return;
+            }
+
+            if (!validateSlot()) return;
+
+            rdvSubmit.disabled = true;
+            try {
+                const response = await fetch(rdvForm.dataset.addUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        identifiant: rdvForm.dataset.userId,
+                        titre,
+                        jour: rdvDay.value,
+                        heure_debut: rdvStart.value,
+                        heure_fin: rdvEnd.value,
+                        lieu: rdvPlace.value.trim(),
+                    }),
+                });
+
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(data.erreur || 'Impossible d’ajouter le rendez-vous.');
+                }
+
+                setStatus(rdvFeedback, 'Rendez-vous ajouté !', 'ok');
+                setTimeout(() => window.location.reload(), 400);
+            } catch (error) {
+                setStatus(
+                    rdvFeedback,
+                    error.message || 'Une erreur est survenue lors de l’ajout.',
+                    'error'
+                );
+                rdvSubmit.disabled = false;
+            }
+        });
+    })();
+</script>
 {% endblock %}

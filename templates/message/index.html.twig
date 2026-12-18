@@ -1,20 +1,1236 @@
+{#
+  Fichier : templates/message/index.html.twig
+  Auteur : ROBBE Maxime
+  Version : 1.3
+  Description : Vue complète de messagerie avec TOUT le CSS et JS d'origine intacts,
+                redirections fonctionnelles sur les 5 onglets (Accueil, EDT, Notes,
+                Messages, Profil) et bouton de déconnexion intégré.
+  Note de survie : plus jamais on ne touche au bloc <style>, promis juré.
+#}
 {% extends 'base.html.twig' %}
 
-{% block title %}Hello MessageController!{% endblock %}
+{% block title %}Messages{% endblock %}
 
 {% block body %}
+{% set liste_messages = messages|default([]) %}
+{% set nb_non_lus = liste_messages|filter(m => not (m.lu ?? m.is_read ?? true))|length %}
+{% set current_user_id = user_id|default(app.request.attributes.get('id')) %}
+{% set nav_urls = urls|default({}) %}
+{% set url_accueil = nav_urls.accueil ?? path('app_accueil') %}
+{% set url_edt = nav_urls.edt ?? (current_user_id ? path('app_emploie_index', { id: current_user_id }) : path('app_accueil')) %}
+{% set url_notes = nav_urls.notes ?? (current_user_id ? path('app_utilisateurs_index', { id: current_user_id }) : path('app_accueil')) %}
+{% set url_messages = nav_urls.message ?? (current_user_id ? path('app_affich_message', { id: current_user_id }) : path('app_accueil')) %}
+{% set url_profil = nav_urls.profil ?? path('app_espace_eleve') %}
+{% set url_deconnexion = logout_url ?? (nav_urls.deconnexion ?? path('app_deconnexion')) %}
+
 <style>
-    .example-wrapper { margin: 1em auto; max-width: 800px; width: 95%; font: 18px/1.5 sans-serif; }
-    .example-wrapper code { background: #F5F5F5; padding: 2px 6px; }
+    :root {
+        --bg-app: #f6f8f6;
+        --surface: #ffffff;
+        --accent: #107058;
+        --accent-soft: #e6f2ec;
+        --text-main: #163a35;
+        --text-muted: #6f807b;
+        --border-subtle: rgba(22, 58, 53, 0.08);
+        --card-white: #ffffff;
+        --card-mint: #e7f3ec;
+        --card-lavender: #edf0fb;
+        --card-peach: #fdf0df;
+        --radius-card: 16px;
+        --radius-pill: 14px;
+        --shadow-card: 0 3px 12px rgba(22, 58, 53, 0.045);
+    }
+
+    *,
+    *::before,
+    *::after {
+        box-sizing: border-box;
+    }
+
+    body {
+        margin: 0;
+        background-color: var(--bg-app);
+        color: var(--text-main);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        min-height: 100vh;
+    }
+
+    /* Structure globale (mobile : colonne, ordinateur : barre latérale + contenu) */
+    .app-shell {
+        display: flex;
+        flex-direction: column;
+        min-height: 100vh;
+        width: 100%;
+    }
+
+    .nav-brand {
+        display: none;
+    }
+
+    /* Navigation (en bas sur mobile) */
+    .app-nav {
+        order: 2;
+        position: sticky;
+        bottom: 0;
+        z-index: 20;
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        padding: 0.6rem 0.5rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
+        background-color: var(--surface);
+        border-top: 1px solid var(--border-subtle);
+    }
+
+    .nav-links {
+        display: contents;
+    }
+
+    .nav-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.25rem;
+        text-align: center;
+        line-height: 1.15;
+        text-decoration: none;
+        color: var(--text-muted);
+        font-size: 0.68rem;
+        font-weight: 500;
+        transition: color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .nav-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 30px;
+        border-radius: 10px;
+        transition: background-color 0.15s ease;
+    }
+
+    .nav-item.is-active {
+        color: var(--accent);
+        font-weight: 700;
+    }
+
+    .nav-item.is-active .nav-icon {
+        background-color: var(--accent-soft);
+    }
+
+    .nav-item svg {
+        width: 19px;
+        height: 19px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex-shrink: 0;
+    }
+
+    /* Bouton de déconnexion (ajouté sans casser la charte) */
+    .nav-logout {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.25rem;
+        text-align: center;
+        line-height: 1.15;
+        text-decoration: none;
+        color: #b42318;
+        font-size: 0.68rem;
+        font-weight: 600;
+        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-logout svg {
+        width: 19px;
+        height: 19px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex-shrink: 0;
+    }
+
+    /* Zone principale */
+    .messages-content {
+        order: 1;
+        flex: 1;
+        width: 100%;
+        min-width: 0;
+        padding: 1.5rem 1.15rem 2rem;
+    }
+
+    /* En-tête */
+    .page-eyebrow {
+        margin: 0 0 0.25rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+    }
+
+    .messages-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 0.85rem 1.25rem;
+        margin-bottom: 1.25rem;
+    }
+
+    .messages-header h1 {
+        margin: 0;
+        font-size: clamp(1.45rem, 2.5vw, 1.95rem);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--text-main);
+        line-height: 1.15;
+    }
+
+    /* Filtre Tous / Non lus */
+    .filter-switcher {
+        display: inline-flex;
+        padding: 0.22rem;
+        background-color: var(--surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(22, 58, 53, 0.04);
+    }
+
+    .filter-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.42rem 0.85rem;
+        border: none;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .filter-btn:hover {
+        color: var(--text-main);
+    }
+
+    .filter-btn.is-active {
+        background-color: var(--accent);
+        color: #ffffff;
+    }
+
+    .filter-count {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 0.35rem;
+        border-radius: 999px;
+        background-color: var(--accent-soft);
+        color: var(--accent);
+        font-size: 0.74rem;
+        font-weight: 700;
+    }
+
+    .filter-btn.is-active .filter-count {
+        background-color: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+    }
+
+    /* Formulaire d'envoi */
+    .compose-card {
+        background-color: var(--surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
+        padding: 0.95rem 1.05rem;
+        margin-bottom: 1.25rem;
+    }
+
+    .compose-label {
+        display: block;
+        margin: 0 0 0.5rem;
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--text-main);
+    }
+
+    .compose-row {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+    }
+
+    .compose-input {
+        flex: 1;
+        width: 100%;
+        min-height: 46px;
+        max-height: 160px;
+        resize: vertical;
+        padding: 0.68rem 0.9rem;
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        background-color: var(--bg-app);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 0.9rem;
+        line-height: 1.45;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .compose-input::placeholder {
+        color: var(--text-muted);
+    }
+
+    .compose-input:focus {
+        outline: none;
+        border-color: rgba(16, 112, 88, 0.45);
+        box-shadow: 0 0 0 3px rgba(16, 112, 88, 0.12);
+    }
+
+    .compose-submit {
+        padding: 0.68rem 1.25rem;
+        border: none;
+        border-radius: 12px;
+        background-color: var(--accent);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.88rem;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+
+    .compose-submit:hover:not(:disabled) {
+        opacity: 0.92;
+        transform: translateY(-1px);
+    }
+
+    .compose-submit:disabled {
+        opacity: 0.6;
+        cursor: wait;
+    }
+
+    .compose-feedback {
+        margin: 0.55rem 0 0;
+        font-size: 0.82rem;
+        font-weight: 600;
+    }
+
+    .compose-feedback[hidden] {
+        display: none;
+    }
+
+    .compose-feedback.is-error {
+        color: #b42318;
+    }
+
+    .compose-feedback.is-success {
+        color: var(--accent);
+    }
+
+    /* Barre de recherche */
+    .search-box {
+        position: relative;
+        max-width: 420px;
+        margin-bottom: 1.25rem;
+    }
+
+    .search-box svg {
+        position: absolute;
+        left: 0.9rem;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 17px;
+        height: 17px;
+        stroke: var(--text-muted);
+        fill: none;
+        stroke-width: 1.9;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        pointer-events: none;
+    }
+
+    .search-input {
+        width: 100%;
+        padding: 0.72rem 1rem 0.72rem 2.6rem;
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-pill);
+        background-color: var(--surface);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 0.9rem;
+        box-shadow: 0 2px 8px rgba(22, 58, 53, 0.035);
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .search-input::placeholder {
+        color: var(--text-muted);
+    }
+
+    .search-input:focus {
+        outline: none;
+        border-color: rgba(16, 112, 88, 0.45);
+        box-shadow: 0 0 0 3px rgba(16, 112, 88, 0.12);
+    }
+
+    /* Disposition liste + lecture */
+    .messages-layout {
+        display: block;
+    }
+
+    .messages-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.85rem;
+    }
+
+    /* Sur mobile, le panneau de lecture n'apparaît qu'au clic */
+    .messages-reader-col {
+        display: none;
+    }
+
+    .messages-layout.is-reading .messages-list-col {
+        display: none;
+    }
+
+    .messages-layout.is-reading .messages-reader-col {
+        display: block;
+    }
+
+    /* Carte de message */
+    .message-card {
+        position: relative;
+        display: flex;
+        align-items: flex-start;
+        gap: 0.85rem;
+        width: 100%;
+        padding: 0.95rem 1.05rem 0.95rem 1.25rem;
+        border: 1px solid rgba(22, 58, 53, 0.05);
+        border-radius: var(--radius-card);
+        background-color: var(--card-white);
+        box-shadow: var(--shadow-card);
+        color: inherit;
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition: transform 0.15s ease, box-shadow 0.15s ease,
+                    border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .message-card[hidden] {
+        display: none;
+    }
+
+    .message-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(22, 58, 53, 0.08);
+    }
+
+    .message-card::before {
+        content: "";
+        position: absolute;
+        left: 8px;
+        top: 13px;
+        bottom: 13px;
+        width: 4px;
+        border-radius: 999px;
+        background-color: transparent;
+        transition: background-color 0.15s ease;
+    }
+
+    .message-card.is-unread::before,
+    .message-card.is-active::before {
+        background-color: var(--accent);
+    }
+
+    .message-card.is-unread {
+        background-color: #f0f8f4;
+        border-color: rgba(16, 112, 88, 0.16);
+    }
+
+    .message-card.is-active {
+        background-color: var(--accent-soft);
+        border-color: rgba(16, 112, 88, 0.3);
+    }
+
+    /* Avatar initiales avec alternance pastel */
+    .message-avatar {
+        flex: 0 0 42px;
+        width: 42px;
+        height: 42px;
+        border-radius: 13px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.88rem;
+        font-weight: 800;
+        color: var(--text-main);
+        background-color: var(--card-mint);
+    }
+
+    .message-card:nth-child(4n+2) .message-avatar {
+        background-color: var(--card-lavender);
+    }
+
+    .message-card:nth-child(4n+3) .message-avatar {
+        background-color: var(--card-peach);
+    }
+
+    .message-card:nth-child(4n+4) .message-avatar {
+        background-color: #e2f1ea;
+    }
+
+    .message-summary {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .message-top {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.15rem;
+    }
+
+    .message-sender {
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: var(--text-main);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .message-card.is-unread .message-sender,
+    .message-card.is-unread .message-subject {
+        font-weight: 800;
+    }
+
+    .message-date {
+        flex-shrink: 0;
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .message-subject-row {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        margin-bottom: 0.25rem;
+    }
+
+    .message-subject {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--text-main);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .unread-dot {
+        flex: 0 0 8px;
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background-color: var(--accent);
+    }
+
+    .message-excerpt {
+        margin: 0;
+        font-size: 0.82rem;
+        color: var(--text-muted);
+        line-height: 1.4;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        overflow-wrap: break-word;
+    }
+
+    /* Panneau de lecture */
+    .btn-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin-bottom: 1rem;
+        padding: 0.5rem 0.9rem;
+        border: 1px solid var(--border-subtle);
+        border-radius: 12px;
+        background-color: var(--surface);
+        color: var(--text-main);
+        font-family: inherit;
+        font-size: 0.86rem;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 2px 8px rgba(22, 58, 53, 0.04);
+    }
+
+    .btn-back svg {
+        width: 16px;
+        height: 16px;
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+    }
+
+    .reader-panel {
+        display: none;
+        padding: 1.5rem 1.4rem;
+        background-color: var(--surface);
+        border: 1px solid rgba(22, 58, 53, 0.06);
+        border-radius: var(--radius-card);
+        box-shadow: var(--shadow-card);
+    }
+
+    .reader-panel.is-active {
+        display: block;
+    }
+
+    .reader-subject {
+        margin: 0 0 1.15rem;
+        padding-left: 0.85rem;
+        border-left: 4px solid var(--accent);
+        font-size: clamp(1.2rem, 2vw, 1.45rem);
+        font-weight: 800;
+        line-height: 1.25;
+        color: var(--text-main);
+        overflow-wrap: anywhere;
+    }
+
+    .reader-meta {
+        display: flex;
+        align-items: center;
+        gap: 0.85rem;
+        padding-bottom: 1.15rem;
+        margin-bottom: 1.25rem;
+        border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .reader-meta .message-avatar {
+        flex: 0 0 46px;
+        width: 46px;
+        height: 46px;
+        font-size: 0.95rem;
+        background-color: var(--accent-soft);
+        color: var(--accent);
+    }
+
+    .reader-meta-info {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .reader-sender {
+        margin: 0;
+        font-size: 0.96rem;
+        font-weight: 700;
+        color: var(--text-main);
+    }
+
+    .reader-sub {
+        margin: 0.15rem 0 0;
+        font-size: 0.82rem;
+        color: var(--text-muted);
+    }
+
+    .status-badge {
+        flex-shrink: 0;
+        padding: 0.24rem 0.65rem;
+        border-radius: 999px;
+        background-color: var(--card-mint);
+        color: var(--accent);
+        font-size: 0.74rem;
+        font-weight: 700;
+    }
+
+    .reader-body {
+        margin: 0;
+        font-size: 0.95rem;
+        line-height: 1.7;
+        color: var(--text-main);
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+    }
+
+    /* États vides */
+    .empty-state {
+        margin: 0;
+        padding: 2rem 1.25rem;
+        text-align: center;
+        font-size: 0.9rem;
+        color: var(--text-muted);
+        background-color: var(--surface);
+        border: 1px dashed rgba(22, 58, 53, 0.18);
+        border-radius: var(--radius-card);
+    }
+
+    .empty-state[hidden] {
+        display: none;
+    }
+
+    .reader-empty {
+        display: none;
+    }
+
+    /* Focus clavier */
+    .filter-btn:focus-visible,
+    .message-card:focus-visible,
+    .btn-back:focus-visible,
+    .nav-item:focus-visible,
+    .nav-logout:focus-visible,
+    .compose-submit:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+    }
+
+    /* Tablette */
+    @media (min-width: 640px) {
+        .messages-content {
+            padding: 1.75rem 1.75rem 2.25rem;
+        }
+
+        .compose-row {
+            flex-direction: row;
+            align-items: flex-end;
+        }
+    }
+
+    /* Ordinateur : barre latérale gauche + vue liste / lecture côte à côte */
+    @media (min-width: 900px) {
+        .app-shell {
+            flex-direction: row;
+        }
+
+        .app-nav {
+            order: 1;
+            position: sticky;
+            top: 0;
+            bottom: auto;
+            height: 100vh;
+            width: 225px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 1.75rem;
+            padding: 1.75rem 1rem;
+            border-top: none;
+            border-right: 1px solid var(--border-subtle);
+        }
+
+        .nav-brand {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            padding: 0 0.55rem;
+        }
+
+        .brand-mark {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background-color: var(--accent);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 0.95rem;
+        }
+
+        .brand-text {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.2;
+        }
+
+        .brand-text strong {
+            font-size: 0.95rem;
+            color: var(--text-main);
+        }
+
+        .brand-text span {
+            font-size: 0.72rem;
+            color: var(--text-muted);
+        }
+
+        .nav-links {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .nav-item {
+            flex-direction: row;
+            gap: 0.75rem;
+            padding: 0.65rem 0.8rem;
+            border-radius: 12px;
+            font-size: 0.92rem;
+            text-align: left;
+        }
+
+        .nav-item:hover {
+            background-color: var(--bg-app);
+            color: var(--text-main);
+        }
+
+        .nav-item.is-active {
+            background-color: var(--accent-soft);
+            color: var(--accent);
+        }
+
+        .nav-icon {
+            width: auto;
+            height: auto;
+            border-radius: 0;
+            background: transparent;
+        }
+
+        .nav-item.is-active .nav-icon {
+            background: transparent;
+        }
+
+        .nav-logout {
+            margin-top: auto;
+            flex-direction: row;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.65rem 0.85rem;
+            border: 1px solid rgba(22, 58, 53, 0.14);
+            border-radius: 12px;
+            background-color: var(--surface);
+            color: var(--text-main);
+            font-size: 0.86rem;
+            font-weight: 700;
+        }
+
+        .nav-logout:hover {
+            background-color: #fdf2f2;
+            border-color: rgba(180, 35, 24, 0.35);
+            color: #b42318;
+        }
+
+        .messages-content {
+            order: 2;
+            padding: 2rem 2.25rem 2.5rem;
+            max-width: 1480px;
+        }
+
+        .messages-layout {
+            display: grid;
+            grid-template-columns: minmax(300px, 390px) minmax(0, 1fr);
+            gap: 1.25rem;
+            align-items: start;
+        }
+
+        .messages-layout.is-reading .messages-list-col {
+            display: block;
+        }
+
+        .messages-reader-col {
+            display: block;
+            position: sticky;
+            top: 1.5rem;
+        }
+
+        .btn-back {
+            display: none;
+        }
+
+        .reader-panel {
+            padding: 1.85rem 2rem;
+        }
+
+        .reader-empty {
+            display: block;
+            padding: 3.5rem 1.5rem;
+        }
+
+        .reader-empty[hidden] {
+            display: none;
+        }
+    }
 </style>
 
-<div class="example-wrapper">
-    <h1>Hello {{ controller_name }}! ✅</h1>
+<div class="app-shell">
+    <main class="messages-content">
+        <div class="messages-header">
+            <div>
+                <p class="page-eyebrow">Messagerie · Espace élève</p>
+                <h1>Mes messages</h1>
+            </div>
 
-    This friendly message is coming from:
-    <ul>
-        <li>Your controller at <code>/var/www/html/AP/Ecole_Indirecte/src/Controller/MessageController.php</code></li>
-        <li>Your template at <code>/var/www/html/AP/Ecole_Indirecte/templates/message/index.html.twig</code></li>
-    </ul>
+            <div class="filter-switcher" role="group" aria-label="Filtrer les messages">
+                <button type="button" class="filter-btn is-active" data-filter="all" aria-pressed="true">
+                    Tous
+                    <span class="filter-count">{{ liste_messages|length }}</span>
+                </button>
+                <button type="button" class="filter-btn" data-filter="unread" aria-pressed="false">
+                    Non lus
+                    <span class="filter-count">{{ nb_non_lus }}</span>
+                </button>
+            </div>
+        </div>
+
+        {% if current_user_id %}
+            <form
+                class="compose-card"
+                id="composeForm"
+                data-add-url="{{ path('app_ajout_message', { id: current_user_id }) }}"
+            >
+                <label for="newMessageContent" class="compose-label">Nouveau message</label>
+                <div class="compose-row">
+                    <textarea
+                        id="newMessageContent"
+                        class="compose-input"
+                        rows="2"
+                        placeholder="Écrire un message à la classe…"
+                        required
+                    ></textarea>
+                    <button type="submit" class="compose-submit" id="composeSubmit">Envoyer</button>
+                </div>
+                <p class="compose-feedback" id="composeFeedback" role="status" aria-live="polite" hidden></p>
+            </form>
+        {% endif %}
+
+        {% if liste_messages is not empty %}
+            <div class="search-box">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"/>
+                    <path d="m20 20-3.5-3.5"/>
+                </svg>
+                <input
+                    type="search"
+                    id="messageSearch"
+                    class="search-input"
+                    placeholder="Rechercher par expéditeur, objet ou contenu…"
+                    aria-label="Rechercher un message"
+                >
+            </div>
+        {% endif %}
+
+        <div class="messages-layout" id="messagesLayout">
+            <section class="messages-list-col" aria-label="Liste des messages">
+                <div class="messages-list" id="messagesList">
+                    {% for message in liste_messages %}
+                        {% set msg_id = message.id_message ?? loop.index %}
+                        {% set has_expediteur = (message.expediteur ?? message.auteur ?? message.nom ?? message.identifiant ?? null) is not empty %}
+                        {% set expediteur = message.expediteur ?? message.auteur ?? message.nom ?? message.identifiant ?? ('Message #' ~ msg_id) %}
+                        {% set objet = message.objet ?? message.sujet ?? message.titre ?? 'Message de la classe' %}
+                        {% set contenu = message.contenu ?? message.corps ?? message.texte ?? message.message ?? '' %}
+                        {% set date_msg = message.date_envoi ?? message.date ?? message.created_at ?? null %}
+                        {% set est_lu = message.lu ?? message.is_read ?? true %}
+                        {% if has_expediteur %}
+                            {% set parts = expediteur|trim|split(' ') %}
+                            {% set initiales = (parts|first|slice(0, 1) ~ (parts|length > 1 ? parts|last|slice(0, 1) : ''))|upper ?: '?' %}
+                        {% else %}
+                            {% set initiales = 'M' %}
+                        {% endif %}
+
+                        <button
+                            type="button"
+                            class="message-card{{ not est_lu ? ' is-unread' : '' }}"
+                            data-msg-id="{{ loop.index }}"
+                            data-unread="{{ est_lu ? '0' : '1' }}"
+                            data-search="{{ (expediteur ~ ' ' ~ objet ~ ' ' ~ contenu)|lower }}"
+                        >
+                            <span class="message-avatar" aria-hidden="true">{{ initiales }}</span>
+
+                            <span class="message-summary">
+                                <span class="message-top">
+                                    <span class="message-sender">{{ expediteur }}</span>
+                                    {% if date_msg %}
+                                        <span class="message-date">{{ date_msg|date('d/m/Y') }}</span>
+                                    {% endif %}
+                                </span>
+
+                                <span class="message-subject-row">
+                                    {% if not est_lu %}
+                                        <span class="unread-dot" aria-label="Non lu"></span>
+                                    {% endif %}
+                                    <span class="message-subject">{{ objet }}</span>
+                                </span>
+
+                                <p class="message-excerpt">{{ contenu ?: 'Aucun aperçu disponible.' }}</p>
+                            </span>
+                        </button>
+                    {% else %}
+                        <p class="empty-state">Aucun message à afficher pour le moment.</p>
+                    {% endfor %}
+
+                    {% if liste_messages is not empty %}
+                        <p class="empty-state" id="noSearchResults" hidden>Aucun message ne correspond à ce filtre.</p>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="messages-reader-col" aria-label="Lecture du message">
+                <button type="button" class="btn-back" id="backToList">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+                    <span>Retour aux messages</span>
+                </button>
+
+                {% for message in liste_messages %}
+                    {% set msg_id = message.id_message ?? loop.index %}
+                    {% set has_expediteur = (message.expediteur ?? message.auteur ?? message.nom ?? message.identifiant ?? null) is not empty %}
+                    {% set expediteur = message.expediteur ?? message.auteur ?? message.nom ?? message.identifiant ?? ('Message #' ~ msg_id) %}
+                    {% set destinataire = message.destinataire ?? null %}
+                    {% set objet = message.objet ?? message.sujet ?? message.titre ?? 'Message de la classe' %}
+                    {% set contenu = message.contenu ?? message.corps ?? message.texte ?? message.message ?? '' %}
+                    {% set date_msg = message.date_envoi ?? message.date ?? message.created_at ?? null %}
+                    {% set est_lu = message.lu ?? message.is_read ?? true %}
+                    {% if has_expediteur %}
+                        {% set parts = expediteur|trim|split(' ') %}
+                        {% set initiales = (parts|first|slice(0, 1) ~ (parts|length > 1 ? parts|last|slice(0, 1) : ''))|upper ?: '?' %}
+                    {% else %}
+                        {% set initiales = 'M' %}
+                    {% endif %}
+
+                    <article class="reader-panel" data-msg-id="{{ loop.index }}">
+                        <h2 class="reader-subject">{{ objet }}</h2>
+
+                        <div class="reader-meta">
+                            <span class="message-avatar" aria-hidden="true">{{ initiales }}</span>
+                            <div class="reader-meta-info">
+                                <p class="reader-sender">{{ expediteur }}</p>
+                                <p class="reader-sub">
+                                    {% if destinataire %}À {{ destinataire }}{% endif %}
+                                    {% if destinataire and date_msg %} · {% endif %}
+                                    {% if date_msg %}{{ date_msg|date('d/m/Y à H:i') }}{% endif %}
+                                </p>
+                            </div>
+                            {% if not est_lu %}
+                                <span class="status-badge">Non lu</span>
+                            {% endif %}
+                        </div>
+
+                        <p class="reader-body">{{ contenu ?: 'Ce message ne contient aucun texte.' }}</p>
+                    </article>
+                {% endfor %}
+
+                <p class="empty-state reader-empty" id="readerEmpty">
+                    {{ liste_messages is empty ? 'Votre boîte de réception est vide.' : 'Sélectionnez un message pour le lire.' }}
+                </p>
+            </section>
+        </div>
+    </main>
+
+    <nav class="app-nav" aria-label="Navigation principale">
+        <div class="nav-brand">
+            <span class="brand-mark">E</span>
+            <span class="brand-text">
+                <strong>Planning</strong>
+                <span>Espace élève</span>
+            </span>
+        </div>
+
+        <div class="nav-links">
+            <a href="{{ url_accueil }}" class="nav-item">
+                <span class="nav-icon">
+                    <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/></svg>
+                </span>
+                <span>Accueil</span>
+            </a>
+            <a href="{{ url_edt }}" class="nav-item">
+                <span class="nav-icon">
+                    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                </span>
+                <span>Emploi du temps</span>
+            </a>
+            <a href="{{ url_notes }}" class="nav-item">
+                <span class="nav-icon">
+                    <svg viewBox="0 0 24 24"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+                </span>
+                <span>Notes</span>
+            </a>
+            <a href="{{ url_messages }}" class="nav-item is-active" aria-current="page">
+                <span class="nav-icon">
+                    <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                </span>
+                <span>Messages</span>
+            </a>
+            <a href="{{ url_profil }}" class="nav-item">
+                <span class="nav-icon">
+                    <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-6 8-6s6.5 2 8 6"/></svg>
+                </span>
+                <span>Profil</span>
+            </a>
+        </div>
+
+        <a href="{{ url_deconnexion }}" class="nav-logout" aria-label="Se déconnecter">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                <polyline points="16 17 21 12 16 7"/>
+                <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+            <span>Se déconnecter</span>
+        </a>
+    </nav>
 </div>
+
+<script>
+    (() => {
+        const layout = document.getElementById('messagesLayout');
+        const cards = Array.from(layout.querySelectorAll('.message-card'));
+        const panels = Array.from(layout.querySelectorAll('.reader-panel'));
+        const filterBtns = Array.from(document.querySelectorAll('.filter-btn'));
+        const searchInput = document.getElementById('messageSearch');
+        const backBtn = document.getElementById('backToList');
+        const noResults = document.getElementById('noSearchResults');
+        const readerEmpty = document.getElementById('readerEmpty');
+        const composeForm = document.getElementById('composeForm');
+        const composeInput = document.getElementById('newMessageContent');
+        const composeSubmit = document.getElementById('composeSubmit');
+        const composeFeedback = document.getElementById('composeFeedback');
+        const desktopMq = window.matchMedia('(min-width: 900px)');
+
+        let currentFilter = 'all';
+        let activeId = null;
+
+        const openMessage = (id, enterMobileReader) => {
+            activeId = id;
+            cards.forEach((c) => c.classList.toggle('is-active', c.dataset.msgId === id));
+            panels.forEach((p) => p.classList.toggle('is-active', p.dataset.msgId === id));
+            if (readerEmpty) {
+                readerEmpty.hidden = Boolean(id);
+            }
+            if (enterMobileReader && id) {
+                layout.classList.add('is-reading');
+            } else if (!id) {
+                layout.classList.remove('is-reading');
+            }
+        };
+
+        const applyFilters = () => {
+            const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+            const visibleCards = [];
+
+            cards.forEach((card) => {
+                const matchFilter = currentFilter === 'all' || card.dataset.unread === '1';
+                const matchSearch = !query || (card.dataset.search || '').includes(query);
+                const visible = matchFilter && matchSearch;
+                card.hidden = !visible;
+                if (visible) {
+                    visibleCards.push(card);
+                }
+            });
+
+            if (noResults) {
+                noResults.hidden = visibleCards.length > 0;
+            }
+
+            const activeStillVisible = visibleCards.some((c) => c.dataset.msgId === activeId);
+            if (!activeStillVisible) {
+                if (desktopMq.matches && visibleCards.length > 0) {
+                    openMessage(visibleCards[0].dataset.msgId, false);
+                } else {
+                    openMessage(null, false);
+                }
+            }
+        };
+
+        const showFeedback = (text, type) => {
+            if (!composeFeedback) return;
+            composeFeedback.textContent = text;
+            composeFeedback.className = `compose-feedback ${type === 'error' ? 'is-error' : 'is-success'}`;
+            composeFeedback.hidden = false;
+        };
+
+        if (composeForm && composeInput && composeSubmit) {
+            composeForm.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                const contenu = composeInput.value.trim();
+
+                if (!contenu) {
+                    showFeedback('Le message est vide.', 'error');
+                    composeInput.focus();
+                    return;
+                }
+
+                composeSubmit.disabled = true;
+                if (composeFeedback) {
+                    composeFeedback.hidden = true;
+                }
+
+                try {
+                    const response = await fetch(composeForm.dataset.addUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                        },
+                        body: JSON.stringify({ contenu }),
+                    });
+
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) {
+                        throw new Error(data.erreur || "Impossible d'envoyer le message.");
+                    }
+
+                    composeInput.value = '';
+                    showFeedback('Message envoyé !', 'success');
+                    setTimeout(() => window.location.reload(), 350);
+                } catch (error) {
+                    showFeedback(error.message || "Une erreur est survenue lors de l'envoi.", 'error');
+                    composeSubmit.disabled = false;
+                }
+            });
+        }
+
+        cards.forEach((card) => {
+            card.addEventListener('click', () => openMessage(card.dataset.msgId, true));
+        });
+
+        if (backBtn) {
+            backBtn.addEventListener('click', () => {
+                layout.classList.remove('is-reading');
+            });
+        }
+
+        filterBtns.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                currentFilter = btn.dataset.filter;
+                filterBtns.forEach((b) => {
+                    const active = b === btn;
+                    b.classList.toggle('is-active', active);
+                    b.setAttribute('aria-pressed', String(active));
+                });
+                applyFilters();
+            });
+        });
+
+        if (searchInput) {
+            searchInput.addEventListener('input', applyFilters);
+        }
+
+        desktopMq.addEventListener('change', (event) => {
+            if (event.matches && !activeId) {
+                const firstVisible = cards.find((c) => !c.hidden);
+                if (firstVisible) {
+                    openMessage(firstVisible.dataset.msgId, false);
+                }
+            }
+        });
+
+        // Ouvre le premier message automatiquement sur ordinateur
+        if (desktopMq.matches && cards.length > 0) {
+            openMessage(cards[0].dataset.msgId, false);
+        }
+    })();
+</script>
 {% endblock %}
