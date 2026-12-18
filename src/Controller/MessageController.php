@@ -26,8 +26,34 @@ final class MessageController extends AbstractController
         return new JsonResponse($messages);
     }
 
+    #[Route('/message/ajout/{id}', name: 'app_message_add')]
+    public function addMessage(string $id, Request $request, EntityManagerInterface $em): JsonResponse
+    {
+        $data = $request->toArray();
+        $utilisateur = $em->getRepository(Utilisateur::class)
+            ->findOneBy(['identifiant' => $id]);
+        
+        if (!$utilisateur) {
+            return new JsonResponse(['erreur' => 'Utilisateur introuvable'], 404);
+        }
 
-    // #[Route('/message/ajout/{id}', name: 'app_message_add')]
+        if (empty($data['contenu'])) 
+        {
+            return new JsonResponse(['erreur' => 'Message vide'], 400);
+        }
+        
+        $message = new Message();
+
+        $message->setContenu($data['contenu']);
+        $message->setDateEnvoi(new \DateTimeImmutable());
+        $message->setUtilisateur($utilisateur);
+        $message->setClasse($utilisateur->getClasse());
+
+        $em->persist($message);
+        $em->flush();
+
+        return new JsonResponse(['message' => 'Message ajouté'], 201);
+    }
 
 }
 
